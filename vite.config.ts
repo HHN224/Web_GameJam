@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 import { copyFileSync } from 'fs'
+import { localShowcase } from './local/showcase-plugin.ts'
 
 export default defineConfig(({ mode }) => ({
   base: process.env.GHPAGES ? '/' : '/',
@@ -10,6 +11,7 @@ export default defineConfig(({ mode }) => ({
     ? { headers: { 'Content-Security-Policy': "connect-src 'self'" } }
     : undefined,
   plugins: [
+    mode === 'showcase-demo' && localShowcase(),
     vue(),
     tailwindcss(),
     {

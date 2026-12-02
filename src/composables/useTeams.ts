@@ -1,6 +1,6 @@
 import { ref, computed, onMounted } from 'vue'
 import type { User } from './useAuth'
-import { supabase } from '../lib/supabase'
+import { isShowcaseDemo, supabase } from '../lib/supabase'
 
 export interface Team {
   id: string
@@ -358,7 +358,7 @@ export function useTeams() {
   onMounted(() => {
     fetchTeams()
     fetchInvitations()
-    if (!realtimeSetup) {
+    if (!isShowcaseDemo && !realtimeSetup) {
       realtimeSetup = true
       supabase
         .channel('teams-realtime')

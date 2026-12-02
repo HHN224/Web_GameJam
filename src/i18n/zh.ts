@@ -1,5 +1,6 @@
 export default {
   "nav": {
+    "projects": "作品展区",
     "about": "关于",
     "themes": "主题",
     "schedule": "日程",

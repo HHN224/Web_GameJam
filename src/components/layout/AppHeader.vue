@@ -80,10 +80,12 @@ function onScroll() {
   scrolled.value = window.scrollY > 50
 }
 
-function scrollTo(href: string) {
+function scrollTo(event: MouseEvent, href: string) {
   mobileOpen.value = false
   const el = document.querySelector(href)
-  el?.scrollIntoView({ behavior: 'smooth' })
+  if (!el || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  el.scrollIntoView({ behavior: 'smooth' })
 }
 
 function handleOpenProfileEvent() { openProfileModal() }
@@ -348,9 +350,7 @@ async function saveProfile() {
   >
     <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
       <a href="/" class="flex items-center gap-3 group">
-        <!-- TODO: Replace with your event logo -->
-        <span class="text-lg font-bold text-text-primary">[EVENT]</span>
-        <span class="text-xs text-text-tertiary font-light tracking-widest uppercase">Hackathon</span>
+        <span class="text-lg font-bold text-text-primary whitespace-nowrap">{{ t('hero.name') }}</span>
       </a>
 
       <!-- Desktop Nav -->
@@ -358,7 +358,8 @@ async function saveProfile() {
         <a
           v-for="item in navItems"
           :key="item.href"
-          @click.prevent="scrollTo(item.href)"
+          :href="'/' + item.href"
+          @click="scrollTo($event, item.href)"
           class="text-[11px] xl:text-xs text-text-primary/80 hover:text-text-primary transition-colors cursor-pointer relative after:content-[''] after:absolute after:bottom-[-4px] after:left-0 after:w-0 after:h-[2px] after:bg-accent after:transition-all hover:after:w-full"
         >
           {{ item.label }}
@@ -374,6 +375,11 @@ async function saveProfile() {
           class="text-[11px] xl:text-xs text-text-primary/80 hover:text-text-primary transition-colors cursor-pointer relative after:content-[''] after:absolute after:bottom-[-4px] after:left-0 after:w-0 after:h-[2px] after:bg-accent after:transition-all hover:after:w-full"
         >
           Rules
+        </router-link>
+
+        <router-link to="/projects"
+          class="text-[11px] xl:text-xs font-semibold whitespace-nowrap text-text-primary hover:text-accent-cyan transition-colors">
+          {{ t('nav.projects') }}
         </router-link>
 
         <!-- Theme toggle -->
@@ -439,7 +445,7 @@ async function saveProfile() {
         </router-link>
         <a
           v-if="!isLoggedIn || !user?.teamId"
-          href="#teams"
+          href="/#teams"
           class="px-4 py-1.5 bg-btn-bg text-btn-text text-[11px] font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors whitespace-nowrap"
         >
           {{ t('nav.applyNow') }}
@@ -447,7 +453,8 @@ async function saveProfile() {
       </nav>
 
       <!-- Mobile Toggle -->
-      <button @click="mobileOpen = !mobileOpen" class="lg:hidden text-text-secondary">
+      <button @click="mobileOpen = !mobileOpen" class="lg:hidden text-text-secondary"
+        :aria-label="locale === 'zh' ? '导航菜单' : 'Navigation menu'" :aria-expanded="mobileOpen">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path v-if="!mobileOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
           <path v-else stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -468,7 +475,8 @@ async function saveProfile() {
         <a
           v-for="item in navItems"
           :key="item.href"
-          @click.prevent="scrollTo(item.href)"
+          :href="'/' + item.href"
+          @click="scrollTo($event, item.href)"
           class="block py-3 text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
         >
           {{ item.label }}
@@ -486,6 +494,10 @@ async function saveProfile() {
           class="block py-3 text-text-tertiary hover:text-text-primary transition-colors"
         >
           Rules
+        </router-link>
+        <router-link to="/projects" @click="mobileOpen = false"
+          class="block py-3 font-semibold text-text-primary hover:text-accent-cyan transition-colors">
+          {{ t('nav.projects') }}
         </router-link>
         <button
           @click="toggleLocale"
@@ -507,7 +519,7 @@ async function saveProfile() {
             Logout
           </button>
         </template>
-        <a href="#teams" class="mt-4 block text-center px-5 py-3 bg-btn-bg text-btn-text text-xs font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors">
+        <a href="/#teams" class="mt-4 block text-center px-5 py-3 bg-btn-bg text-btn-text text-xs font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors">
           {{ t('nav.applyNow') }}
         </a>
       </div>

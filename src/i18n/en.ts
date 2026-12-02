@@ -1,5 +1,6 @@
 export default {
   "nav": {
+    "projects": "Game Showcase",
     "about": "About",
     "themes": "Themes",
     "schedule": "Schedule",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { supabase } from '../../lib/supabase'
+import { isShowcaseDemo, supabase } from '../../lib/supabase'
 
 const route = useRoute()
 const hiddenPages = ['admin', 'export', 'checkin']
@@ -20,6 +20,7 @@ async function load() {
 }
 
 onMounted(() => {
+  if (isShowcaseDemo) return
   load()
   supabase
     .channel('announcement-realtime')

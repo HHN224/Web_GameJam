@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
-import { supabase } from '../../lib/supabase'
+import { isShowcaseDemo, supabase } from '../../lib/supabase'
 
 const count = ref(0)
 let channel: ReturnType<typeof supabase.channel> | null = null
@@ -11,6 +11,7 @@ function generateAnonId() {
 }
 
 onMounted(async () => {
+  if (isShowcaseDemo) return
   const userId = generateAnonId()
   channel = supabase.channel('site_viewers', { config: { presence: { key: userId } } })
 
