@@ -120,16 +120,24 @@ onMounted(() => {
         <div class="heading-serif text-2xl md:text-4xl lg:text-5xl text-text-primary mt-3">{{ typedLine }}<span v-if="showCursor" class="animate-pulse">|</span></div>
 
         <!-- CTA -->
-        <a
-          ref="ctaRef"
-          href="#teams"
-          @mousemove="onCtaMouseMove"
-          @mouseleave="onCtaMouseLeave"
-          class="hero-cta inline-block mt-6 px-10 py-3 text-white text-sm font-semibold tracking-widest uppercase"
-          :style="{ transform: ctaTransform || undefined }"
-        >
-          {{ t('nav.applyNow') }}
-        </a>
+        <div class="mx-auto mt-6 flex w-fit max-w-full flex-col justify-center gap-3 sm:flex-row sm:gap-5">
+          <a
+            ref="ctaRef"
+            href="#teams"
+            @mousemove="onCtaMouseMove"
+            @mouseleave="onCtaMouseLeave"
+            class="hero-cta inline-flex min-h-11 items-center justify-center px-8 py-3 text-sm font-semibold uppercase tracking-widest text-white"
+            :style="{ transform: ctaTransform || undefined }"
+          >
+            {{ t('nav.applyNow') }}
+          </a>
+          <router-link
+            to="/rules"
+            class="inline-flex min-h-11 items-center justify-center border border-text-primary/70 bg-bg-card/85 px-8 py-3 text-sm font-semibold text-text-primary transition-colors hover:border-accent hover:text-accent"
+          >
+            {{ t('rules.view') }}
+          </router-link>
+        </div>
       </div>
 
       <!-- Divider line -->

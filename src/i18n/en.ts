@@ -11,6 +11,15 @@ export default {
     projects: 'Game Showcase',
     applyNow: 'Register and Find a Team',
   },
+  rules: {
+    view: 'Read the Event Rules',
+    newTab: 'opens in a new tab',
+    highlights: 'Check the eligibility, team, and project submission requirements.',
+    readToEnd: 'Read the full rules and confirm at the end to submit.',
+    back: 'Go back',
+    confirm: 'I agree to follow the rules and register',
+    submitting: 'Submitting…',
+  },
   hero: {
     eyebrow: 'Organized by 暨南大学计算机极客协会',
     name: '2026 Game Jam',

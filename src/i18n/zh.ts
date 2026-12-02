@@ -11,6 +11,15 @@ export default {
     projects: '作品展区',
     applyNow: '报名与组队',
   },
+  rules: {
+    view: '查看活动规则',
+    newTab: '在新标签页打开',
+    highlights: '请留意参赛资格、组队要求和作品提交要求。',
+    readToEnd: '请阅读完整规则，并在文末确认后提交。',
+    back: '返回',
+    confirm: '我确认遵守规则并报名',
+    submitting: '正在提交…',
+  },
   hero: {
     eyebrow: '面向暨南大学计算机极客协会 QQ 群成员',
     name: '2026 Game Jam',

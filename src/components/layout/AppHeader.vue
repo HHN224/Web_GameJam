@@ -7,6 +7,7 @@ import { useTheme } from '../../composables/useTheme'
 import { useTeams } from '../../composables/useTeams'
 import { registrationOpen, registrationStatus } from '../../composables/useGameJam'
 import { assetUrl } from '../../composables/api'
+import RulesConfirmationDialog from '../RulesConfirmationDialog.vue'
 import QRCode from 'qrcode'
 import { supabase } from '../../lib/supabase'
 
@@ -112,8 +113,10 @@ const roleOptions = [
 ]
 
 const authLoading = ref(false)
+const showRegistrationRules = ref(false)
 
 watch(showAuthModal, (open) => {
+  showRegistrationRules.value = false
   if (open) {
     authError.value = ''
     loginEmail.value = ''
@@ -137,30 +140,39 @@ async function submitLogin() {
   if (ok) showAuthModal.value = false
 }
 
-async function submitRegister() {
+function reviewRegistrationRules() {
   if (!registrationOpen.value || authLoading.value) return
+  authError.value = ''
+  showRegistrationRules.value = true
+}
+
+async function confirmRegistration() {
+  if (!showRegistrationRules.value || !registrationOpen.value || authLoading.value) return
   authLoading.value = true
-  const ok = await register({
-    name: regName.value.trim(),
-    email: regEmail.value.trim(),
-    password: regPassword.value,
-    githubId: '',
-    role: regRole.value,
-    avatar: '',
-    themes: [],
-    preferredModel: '',
-    bio: '',
-    discord: '',
-    twitter: '',
-    telegram: '',
-    linkedin: '',
-    website: '',
-    lookingForTeam: regLookingForTeam.value,
-  })
-  authLoading.value = false
-  if (ok && isLoggedIn.value) {
-    showAuthModal.value = false
-    document.getElementById('teams')?.scrollIntoView({ behavior: 'smooth' })
+  try {
+    const ok = await register({
+      name: regName.value.trim(),
+      email: regEmail.value.trim(),
+      password: regPassword.value,
+      githubId: '',
+      role: regRole.value,
+      avatar: '',
+      themes: [],
+      preferredModel: '',
+      bio: '',
+      discord: '',
+      twitter: '',
+      telegram: '',
+      linkedin: '',
+      website: '',
+      lookingForTeam: regLookingForTeam.value,
+    })
+    if (ok && isLoggedIn.value) {
+      showAuthModal.value = false
+      document.getElementById('teams')?.scrollIntoView({ behavior: 'smooth' })
+    }
+  } finally {
+    authLoading.value = false
   }
 }
 
@@ -489,7 +501,7 @@ async function saveProfile() {
           </form>
 
           <!-- Register form -->
-          <form v-else @submit.prevent="submitRegister" class="space-y-5">
+          <form v-else @submit.prevent="reviewRegistrationRules" class="space-y-5">
             <div>
               <label for="jam-display-name" class="block text-sm text-text-secondary mb-1">昵称（选填）</label>
               <input id="jam-display-name" v-model="regName" type="text" maxlength="80" autocomplete="nickname" placeholder="留空会自动生成昵称" :class="inputClass" />
@@ -521,6 +533,12 @@ async function saveProfile() {
 
             <p v-if="!registrationOpen" class="text-sm text-text-secondary text-center">{{ registrationStatus }}</p>
             <p v-else class="text-sm text-text-secondary">本活动面向暨南大学计算机极客协会 QQ 群成员。请记住密码，本站暂不提供邮件找回。</p>
+            <p class="text-sm text-text-secondary">
+              <router-link to="/rules" target="_blank" rel="noopener" class="font-semibold text-accent underline">
+                {{ t('rules.view') }}<span class="sr-only">（{{ t('rules.newTab') }}）</span>
+              </router-link>
+              <span class="ml-2">{{ t('rules.highlights') }}</span>
+            </p>
             <button type="submit" :disabled="authLoading || !registrationOpen" class="w-full py-3 bg-btn-bg text-btn-text text-sm font-semibold disabled:opacity-50">
               {{ authLoading ? '正在注册…' : '注册报名' }}
             </button>
@@ -533,6 +551,15 @@ async function saveProfile() {
       </div>
     </Transition>
   </Teleport>
+
+  <RulesConfirmationDialog
+    v-if="showRegistrationRules"
+    :busy="authLoading"
+    :blocked="registrationOpen ? '' : registrationStatus"
+    :error="authError"
+    @cancel="showRegistrationRules = false"
+    @confirm="confirmRegistration"
+  />
 
   <!-- Profile Edit Modal -->
   <Teleport to="body">

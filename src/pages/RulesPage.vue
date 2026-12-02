@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GameJamRulesArticles from '../components/GameJamRulesArticles.vue'
 import { rulesSections, rulesTitle } from '../content/gameJamRules'
 </script>
 
@@ -31,24 +32,7 @@ import { rulesSections, rulesTitle } from '../content/gameJamRules'
         </nav>
 
         <div class="min-w-0">
-          <section
-            v-for="(section, index) in rulesSections"
-            :id="'article-' + (index + 1)"
-            :key="section.title"
-            :aria-labelledby="'article-heading-' + (index + 1)"
-            class="border-b border-border-subtle pb-7 pt-7 first:pt-0 sm:pb-8 sm:pt-8"
-          >
-            <h2 :id="'article-heading-' + (index + 1)" class="mb-3 text-xl font-semibold text-accent sm:text-2xl">
-              {{ section.title }}
-            </h2>
-            <p
-              v-for="paragraph in section.paragraphs"
-              :key="paragraph"
-              class="mb-3 whitespace-pre-wrap break-words text-base leading-[1.9] text-text-primary last:mb-0"
-            >
-              {{ paragraph }}
-            </p>
-          </section>
+          <GameJamRulesArticles />
 
           <div class="mt-8 flex flex-col gap-4 border border-border bg-bg-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>

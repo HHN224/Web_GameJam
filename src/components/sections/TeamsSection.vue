@@ -3,7 +3,10 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { registrationOpen, registrationStatus } from '../../composables/useGameJam'
 import { useTeams, type Team } from '../../composables/useTeams'
+import { useI18n } from '../../composables/useI18n'
+import RulesConfirmationDialog from '../RulesConfirmationDialog.vue'
 
+const { t } = useI18n()
 const { user, isLoggedIn, promptAuth, fetchMe, showAuthModal } = useAuth()
 const { teams, loading, error, fetchTeams, createTeam, editTeam, joinTeam, cancelJoin,
   approveJoin, rejectJoin, leaveTeam, kickMember } = useTeams()
@@ -20,6 +23,7 @@ const form = ref({ name: '', contact: '', projectIdea: '' })
 const status = ref('')
 const ready = ref(false)
 const createAfterAuth = ref(false)
+const pendingRegistration = ref<'create' | 'join' | null>(null)
 let refreshTimer: number
 
 async function refresh() {
@@ -70,14 +74,41 @@ function openForm(team?: Team) {
   mode.value = team ? 'edit' : 'create'
 }
 
-async function save() {
-  const ok = mode.value === 'edit'
+async function saveTeam() {
+  const editing = mode.value === 'edit'
+  const ok = editing
     ? await editTeam(activeId.value, form.value)
     : await createTeam(form.value)
   if (!ok) return
-  status.value = mode.value === 'edit' ? '队伍资料已保存。' : '队伍创建成功，其他参赛者现在可以申请加入。'
-  await fetchMe()
+  status.value = editing ? '队伍资料已保存。' : '队伍创建成功，其他参赛者现在可以申请加入。'
+  pendingRegistration.value = null
   mode.value = null
+  await fetchMe()
+}
+
+function reviewTeamRules(action: 'create' | 'join') {
+  if (!registrationOpen.value || loading.value) return
+  error.value = ''
+  pendingRegistration.value = action
+}
+
+function submitTeamForm() {
+  if (mode.value === 'edit') return saveTeam()
+  reviewTeamRules('create')
+}
+
+async function confirmTeamRegistration() {
+  if (!pendingRegistration.value || !registrationOpen.value || loading.value) return
+  if (!isLoggedIn.value || myTeamId.value || (pendingRegistration.value === 'join' && (!activeTeam.value || hasRequest.value))) {
+    error.value = '报名状态已更改，请返回后重试。'
+    return
+  }
+  if (pendingRegistration.value === 'create') {
+    await saveTeam()
+  } else if (await joinTeam(activeId.value)) {
+    pendingRegistration.value = null
+    status.value = '入队申请已发送，等待队长确认。'
+  }
 }
 
 async function complete(action: Promise<boolean>, message: string) {
@@ -110,6 +141,9 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
             <button v-if="registrationOpen" @click="promptAuth('register')" class="border border-border px-6 py-3">注册报名</button>
             <button @click="promptAuth('login')" class="border border-border px-6 py-3">登录</button>
           </template>
+          <router-link to="/rules" class="border border-border px-6 py-3 font-semibold text-accent hover:border-accent">
+            {{ t('rules.view') }}
+          </router-link>
         </div>
         <p v-if="status" role="status" class="text-accent mt-3 text-sm">{{ status }}</p>
       </div>
@@ -140,7 +174,7 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
           </h3>
           <p v-if="error" role="alert" class="text-sm text-accent-red mb-4">{{ error }}</p>
 
-          <form v-if="mode !== 'view'" @submit.prevent="save" class="space-y-4">
+          <form v-if="mode !== 'view'" @submit.prevent="submitTeamForm" class="space-y-4">
             <label class="block text-sm">
               <span class="block mb-1">队伍名称</span>
               <input v-model="form.name" :class="inputClass" required maxlength="80" />
@@ -154,6 +188,12 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
               <span class="block mb-1">队伍介绍（选填）</span>
               <textarea v-model="form.projectIdea" :class="inputClass" rows="3" maxlength="1000" placeholder="介绍你的点子，或说说你想招募什么样的队友"></textarea>
             </label>
+            <p v-if="mode === 'create'" class="text-sm text-text-secondary">
+              <router-link to="/rules" target="_blank" rel="noopener" class="font-semibold text-accent underline">
+                {{ t('rules.view') }}<span class="sr-only">（{{ t('rules.newTab') }}）</span>
+              </router-link>
+              <span class="ml-2">{{ t('rules.highlights') }}</span>
+            </p>
             <button :disabled="loading || !registrationOpen" class="w-full bg-btn-bg text-btn-text px-4 py-3 font-semibold disabled:opacity-50">{{ loading ? '提交中…' : mode === 'create' ? '创建队伍' : '保存修改' }}</button>
           </form>
 
@@ -168,9 +208,15 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
             </ul>
             <p v-else class="text-sm text-text-secondary mb-4">登录后可查看成员。</p>
 
+            <p v-if="registrationOpen && !myTeamId && !hasRequest" class="mb-3 text-sm text-text-secondary">
+              <router-link to="/rules" target="_blank" rel="noopener" class="font-semibold text-accent underline">
+                {{ t('rules.view') }}<span class="sr-only">（{{ t('rules.newTab') }}）</span>
+              </router-link>
+              <span class="ml-2">{{ t('rules.highlights') }}</span>
+            </p>
             <div v-if="registrationOpen" class="flex flex-wrap items-center gap-3">
               <button v-if="!isLoggedIn" @click="mode = null; promptAuth('login')" class="bg-btn-bg text-btn-text px-4 py-2">登录后申请加入</button>
-              <button v-else-if="!myTeamId && !hasRequest" :disabled="loading" @click="complete(joinTeam(activeId), '入队申请已发送，等待队长确认。')" class="bg-btn-bg text-btn-text px-4 py-2">申请加入</button>
+              <button v-else-if="!myTeamId && !hasRequest" :disabled="loading" @click="reviewTeamRules('join')" class="bg-btn-bg text-btn-text px-4 py-2">申请加入</button>
               <template v-else-if="!myTeamId && hasRequest">
                 <span class="text-sm text-accent">等待队长确认</span>
                 <button :disabled="loading" @click="complete(cancelJoin(activeId), '已撤回申请。')" class="border border-border px-4 py-2">撤回申请</button>
@@ -193,5 +239,14 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
         </div>
       </div>
     </Teleport>
+
+    <RulesConfirmationDialog
+      v-if="pendingRegistration"
+      :busy="loading"
+      :blocked="registrationOpen ? '' : registrationStatus"
+      :error="error"
+      @cancel="pendingRegistration = null"
+      @confirm="confirmTeamRegistration"
+    />
   </section>
 </template>
