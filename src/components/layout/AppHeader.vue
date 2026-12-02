@@ -109,7 +109,7 @@ const regRole = ref('')
 const regLookingForTeam = ref(false)
 
 const roleOptions = [
-  '程序', '美术', '策划', '音乐与音效', '叙事', '测试', '其他',
+  '程序', '美术', '策划', '音乐与音效', '叙事', '测试', 'TA', '其他',
 ]
 
 const authLoading = ref(false)
