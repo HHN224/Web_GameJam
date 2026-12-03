@@ -19,7 +19,7 @@ ls -lt /var/backups/game-jam/*.age | head
 
 服务器依赖 PostgreSQL 17 客户端、系统 Python 3.11+、psycopg 3 和 age。安装脚本 `deploy/yecaoyun/backup.py` 到 `/usr/local/lib/game-jam/backup.py`，同目录下两个 unit 安装到 `/etc/systemd/system/`。配置目录 `/etc/game-jam-backup` 与归档目录仅限运维读取。备份会临时写入明文，工作目录权限为 0700；机器异常断电后应检查未完成的临时目录。
 
-配置目录内的 `connection` 定义 libpq 的 `PGHOST`、`PGDATABASE`、`PGUSER`、`PGPASSFILE`、`PGSSLMODE=verify-full`、`PGSSLROOTCERT` 及 HTTPS `STORAGE_ORIGIN`。数据库凭据文件权限必须为 0600；`recipient` 仅含 age 公钥。备份登录角色需要穿过 RLS 才能读完整快照，限定四个业务 schema 的 USAGE 及表、序列的 SELECT；不得授予业务写权限、管理员成员身份或 DDL 权限。迁移增加表后复验授权并手动备份。如增加存储桶，先补充对应的对象读取与校验。执行 `systemctl daemon-reload`、`systemctl start game-jam-backup.service`，完成恢复演练后启用 timer。
+配置目录内的 `connection` 定义 libpq 的 `PGHOST`、`PGDATABASE`、`PGUSER`、`PGPASSFILE`、`PGSSLMODE=verify-full`、`PGSSLROOTCERT` 及 HTTPS `STORAGE_ORIGIN`。数据库凭据文件权限必须为 0600；`recipient` 仅含 age 公钥。备份登录角色需要穿过 RLS 才能读完整快照，通过 PostgreSQL 内置的 pg_read_all_data 读取包括托管 Auth 与 Storage 在内的完整数据。这个角色拥有数据库范围的读取权限，归档范围限于上述四个 schema。凭据只存放在备份机的 root 私有目录，禁止授予业务写权限、应用管理员身份或 DDL 权限。迁移增加表后复验授权并手动备份。如增加存储桶，先补充对应的对象读取与校验。执行 `systemctl daemon-reload`、`systemctl start game-jam-backup.service`，完成恢复演练后启用 timer。
 
 ## 恢复演练
 
