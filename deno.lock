@@ -1,0 +1,63 @@
+{
+  "version": "5",
+  "redirects": {
+    "https://esm.sh/@supabase/supabase-js@2": "https://esm.sh/@supabase/supabase-js@2.120.0",
+    "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext"
+  },
+  "remote": {
+    "https://deno.land/std@0.173.0/encoding/base64.ts": "7de04c2f8aeeb41453b09b186480be90f2ff357613b988e99fabb91d2eeceba1",
+    "https://deno.land/x/denomailer@1.6.0/client/basic/QUE.ts": "5af1dfcc5814bf4542f098908ac1fdd8a1a1c2b1597138a121c95eaa791315d0",
+    "https://deno.land/x/denomailer@1.6.0/client/basic/client.ts": "462e4db45ae218647812ceae720d55ea33e0e928f9138fee9da5913cbb1e20f9",
+    "https://deno.land/x/denomailer@1.6.0/client/basic/connection.ts": "68de68d7551d8303629905c2b7581cb09b45646e530ce93a5786ca1aba61055c",
+    "https://deno.land/x/denomailer@1.6.0/client/basic/transforms.ts": "e630a23d24e9b397e231ae8796c0a0080770ac6f5ab9bffc105d3717706e62c9",
+    "https://deno.land/x/denomailer@1.6.0/client/mod.ts": "8ec4c25d9586f83f8629768311a077eaf03b1490dcb872030ba2e27fadb674d8",
+    "https://deno.land/x/denomailer@1.6.0/client/pool.ts": "0466e69ca8959aa85501cc6b30d7f5fd8e43b0a6ac88ecc60dab71081e801bae",
+    "https://deno.land/x/denomailer@1.6.0/client/worker/worker.ts": "a4c3a3e2e1fde0967817ece7c345a565eb44a7312acf8d46ce620d4ff4443b31",
+    "https://deno.land/x/denomailer@1.6.0/config/client.ts": "302f5c18fbb5531b5615613084b86d44120acc210e072f4135e431fa27fc4526",
+    "https://deno.land/x/denomailer@1.6.0/config/mail/attachments.ts": "1f357bddc9d5e813c3f647498db81a165a1a8a7163116c58dc10cf01427fd81e",
+    "https://deno.land/x/denomailer@1.6.0/config/mail/content.ts": "3925d4c3baaabed4e08933159d34b1450e6426b35a5bc323a0666780bef20192",
+    "https://deno.land/x/denomailer@1.6.0/config/mail/email.ts": "bb0ca104bf9cb54af6613a04b3f8cb05290f4fb012e7113f1d050cab10226a7c",
+    "https://deno.land/x/denomailer@1.6.0/config/mail/encoding.ts": "0bc5983ada3b902333925cdca225f8ea5e28fffbc2f1bd2b0ccb9a423f6f7fcc",
+    "https://deno.land/x/denomailer@1.6.0/config/mail/headers.ts": "ce94874beb5a1a7248b5b91bf1ae3b3aed2d4c0541f3f448f2bbfad6c8f570ee",
+    "https://deno.land/x/denomailer@1.6.0/config/mail/mod.ts": "a7fafa3386a45a585d7983d816b09ddc28b2f2b84097a614f1e38685b1f62868",
+    "https://deno.land/x/denomailer@1.6.0/deps.ts": "12bef188bb2a490fedc82ac1889f3d438e8a15887c423b045fee532b31a43102",
+    "https://deno.land/x/denomailer@1.6.0/mod.ts": "71a197dff098194ab53691abd3c9d22a276ef04e1382eb85f5632dbcb5a83bf3",
+    "https://esm.sh/@supabase/auth-js@2.120.0/denonext/auth-js.mjs": "76bf4e685114093300b274fee23ffce8a16b0dd5700e828c0cce17838ee9cc29",
+    "https://esm.sh/@supabase/functions-js@2.120.0/denonext/functions-js.mjs": "566a1a26d3caae3d01fa60f0fa24f1cab32ca2e52086dcc8afb4720c9b20415f",
+    "https://esm.sh/@supabase/phoenix@0.4.5/denonext/phoenix.mjs": "40bd2a70829cd847848baac58e635bacd83fd62188f6624b44e2c295341004eb",
+    "https://esm.sh/@supabase/postgrest-js@2.120.0/denonext/postgrest-js.mjs": "8244785eb31adceaea1c9ea7b79c1f65579c1a0cbaaa0b126cba61d9094e47f4",
+    "https://esm.sh/@supabase/realtime-js@2.120.0/denonext/realtime-js.mjs": "7c126a2aac8dd7e28fdc26e688e8e53245b0caab1a667bd801947b4f22cdbb75",
+    "https://esm.sh/@supabase/storage-js@2.120.0/denonext/storage-js.mjs": "e72f8889d5958136e2898d4f89ad1e648ee2e61496028f86743bcb1431c84f0e",
+    "https://esm.sh/@supabase/supabase-js@2.120.0": "484d542d0bfa5fdc7cd2051ba452646d88c9d420128faf83d6a19f78d53c5e24",
+    "https://esm.sh/@supabase/supabase-js@2.120.0/denonext/dist/tracingRegistry.mjs": "ae3da2ce4f5d55a7d9af203ca091a8efeab5039156579fd925f19c69cccc6471",
+    "https://esm.sh/@supabase/supabase-js@2.120.0/denonext/supabase-js.mjs": "26ab6371b856250feb1ce1798824e56b88b38edc88863cffc697ca2e6fe424a7",
+    "https://esm.sh/iceberg-js@0.8.1/denonext/iceberg-js.mjs": "d839d81a2e3966500ca2cdd0c1cb458e9608bacfc91f7bb67a69b2e878dcdb4f",
+    "https://esm.sh/iceberg-js@0.8.1?target=denonext": "58c849d7fe2bf4eca4a84eb501e83c161a7d8c34ca1bec15a962b3bec3062633",
+    "https://esm.sh/tslib@2.8.1/denonext/tslib.mjs": "c38da5dd6da6281964435002ce204cd586634fe3bdfb24a0ee116f48cf3292e9"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@electric-sql/pglite@~0.6.1",
+        "npm:@playwright/test@^1.58.2",
+        "npm:@supabase/supabase-js@^2.102.0",
+        "npm:@tailwindcss/vite@^4.2.2",
+        "npm:@types/canvas-confetti@^1.9.0",
+        "npm:@types/node@^24.12.0",
+        "npm:@types/qrcode@^1.5.6",
+        "npm:@vitejs/plugin-vue@^6.0.5",
+        "npm:@vue/tsconfig@0.9",
+        "npm:canvas-confetti@^1.9.4",
+        "npm:jspdf-autotable@^5.0.7",
+        "npm:jspdf@^4.2.1",
+        "npm:qrcode@^1.5.4",
+        "npm:tailwindcss@^4.2.2",
+        "npm:typescript@~5.9.3",
+        "npm:vite@^8.0.1",
+        "npm:vue-router@^4.6.4",
+        "npm:vue-tsc@^3.2.5",
+        "npm:vue@^3.5.30"
+      ]
+    }
+  }
+}

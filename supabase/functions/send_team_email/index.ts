@@ -6,7 +6,6 @@
 //   收件人、正文变量一律由服务端从数据库解析。
 //   禁止客户端传入 to / data —— 否则任何注册用户都能借活动邮箱向任意人发信。
 
-import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const SMTP_HOST = Deno.env.get("SMTP_HOST") ?? "smtp.163.com"
@@ -70,6 +69,34 @@ const esc = (s: string) =>
 const P = (t: string) => `<p style="margin:0 0 16px">${t}</p>`
 const B = (t: string) => `<strong style="color:#ffffff">${esc(t)}</strong>`
 
+// ---------- 主题头编码（绕开 denomailer 的缺陷）----------
+// denomailer 的 quotedPrintableEncodeInline 会把整串塞进单个 =?utf-8?Q?...?=，
+// 且内部的 quotedPrintableEncode 会插入 QP 软换行（=\r\n）。
+// RFC 2047 禁止编码字内部出现软换行 → 中文主题在 163/QQ 等客户端显示为原始乱码。
+// 这里自行按 RFC 2047 做 base64 分片：每片 ≤75 字符、按 4 字符边界切分、空格分隔。
+// denomailer 对「纯 ASCII 且不以 =? 开头」的主题会原样透传，因此该结果不会被二次编码。
+function encodeSubject(subject: string): string {
+  if (!/[^\u0000-\u007f]/.test(subject)) return subject // 纯 ASCII 无需编码
+
+  // 保留开头的 ASCII 片段（如 "[Game Jam] "），避免结果以 =? 开头触发二次编码
+  const prefix = (subject.match(/^[\u0000-\u007f]+/)?.[0]) ?? ''
+  const rest = subject.slice(prefix.length)
+  if (!rest) return subject
+
+  const bytes = new TextEncoder().encode(rest)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  const b64 = btoa(binary)
+
+  const WRAP = 75 - '=?utf-8?B?'.length - '?='.length // 63
+  const SIZE = WRAP - (WRAP % 4) // 60，必须是 4 的倍数才能保证每片独立可解码
+  const words: string[] = []
+  for (let i = 0; i < b64.length; i += SIZE) {
+    words.push(`=?utf-8?B?${b64.slice(i, i + SIZE)}?=`)
+  }
+  return prefix + words.join(' ')
+}
+
 interface Ctx {
   teamName: string
   leaderName: string
@@ -82,7 +109,7 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
   const teamsUrl = `${SITE_URL}/#teams`
   if (kind === "invite") {
     return {
-      subject: `【Game Jam】${d.leaderName} 邀请你加入队伍「${d.teamName}」`,
+      subject: `[Game Jam] ${d.leaderName} 邀请你加入队伍「${d.teamName}」`,
       html: wrap(
         "你收到一条组队邀请",
         P(`${B(d.leaderName)} 邀请你加入队伍 ${B(d.teamName)}。`) +
@@ -95,7 +122,7 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
   }
   if (kind === "join_request") {
     return {
-      subject: `【Game Jam】${d.applicantName} 申请加入你的队伍「${d.teamName}」`,
+      subject: `[Game Jam] ${d.applicantName} 申请加入你的队伍「${d.teamName}」`,
       html: wrap(
         "有新的入队申请",
         P(`你好，${B(d.leaderName)}。`) +
@@ -108,7 +135,7 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
   }
   if (kind === "join_approved") {
     return {
-      subject: `【Game Jam】你已加入队伍「${d.teamName}」`,
+      subject: `[Game Jam] 你已加入队伍「${d.teamName}」`,
       html: wrap(
         "入队申请已通过",
         P(`你好，${B(d.applicantName)}。`) +
@@ -121,7 +148,7 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
   }
   if (kind === "join_rejected") {
     return {
-      subject: `【Game Jam】「${d.teamName}」的入队申请未通过`,
+      subject: `[Game Jam] 「${d.teamName}」的入队申请未通过`,
       html: wrap(
         "入队申请结果",
         P(`你好，${B(d.applicantName)}。`) +
@@ -134,7 +161,7 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
   }
   if (kind === "accepted") {
     return {
-      subject: `【Game Jam】${d.inviteeName} 接受了你在「${d.teamName}」的邀请`,
+      subject: `[Game Jam] ${d.inviteeName} 接受了你在「${d.teamName}」的邀请`,
       html: wrap(
         "你的队伍有新成员了",
         P(`你好，${B(d.leaderName)}。`) +
@@ -146,7 +173,7 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
     }
   }
   return {
-    subject: `【Game Jam】${d.inviteeName} 婉拒了你在「${d.teamName}」的邀请`,
+    subject: `[Game Jam] ${d.inviteeName} 婉拒了你在「${d.teamName}」的邀请`,
     html: wrap(
       "邀请结果",
       P(`你好，${B(d.leaderName)}。`) +
@@ -155,6 +182,128 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
       { url: teamsUrl, label: "寻找队友" },
     ),
     text: `${d.inviteeName} 婉拒了加入「${d.teamName}」的邀请。请前往 ${teamsUrl} 寻找队友。`,
+  }
+}
+
+
+// ---------- 最简 SMTP 客户端 + MIME 组装 ----------
+// 不依赖 denomailer：其 1.6.0 的 quoted-printable 编码器会把软换行插进 =XX 三元组内部，
+// 既破坏中文主题（RFC 2047）也破坏正文。这里改用 base64 传输，base64 的分行是安全的。
+
+const CRLF = "\r\n"
+const enc8 = new TextEncoder()
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = ""
+  const CHUNK = 0x8000
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK))
+  }
+  return btoa(bin)
+}
+
+function wrap76(b64: string): string {
+  const out: string[] = []
+  for (let i = 0; i < b64.length; i += 76) out.push(b64.slice(i, i + 76))
+  return out.join(CRLF)
+}
+
+function buildMessage(opts: { to: string; subject: string; text: string; html: string }): string {
+  const boundary = `----jam-${crypto.randomUUID()}`
+  const body = (s: string) => wrap76(toBase64(enc8.encode(s)))
+  return [
+    `Subject: ${encodeSubject(opts.subject)}`,
+    `From: 2026 Game Jam <${SMTP_USER}>`,
+    `To: <${opts.to}>`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${crypto.randomUUID()}@68.64.183.239>`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=utf-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    body(opts.text),
+    `--${boundary}`,
+    "Content-Type: text/html; charset=utf-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    body(opts.html),
+    `--${boundary}--`,
+    "",
+  ].join(CRLF)
+}
+
+class SmtpSession {
+  #conn: Deno.TlsConn
+  #rx = ""
+  #dec = new TextDecoder()
+
+  private constructor(conn: Deno.TlsConn) {
+    this.#conn = conn
+  }
+
+  static async open(): Promise<SmtpSession> {
+    const conn = await Deno.connectTls({ hostname: SMTP_HOST, port: SMTP_PORT })
+    return new SmtpSession(conn)
+  }
+
+  close(): void {
+    try { this.#conn.close() } catch (_) { /* ignore */ }
+  }
+
+  async #cmd(line: string): Promise<void> {
+    await this.#conn.write(enc8.encode(line + CRLF))
+  }
+
+  async #read(): Promise<{ code: number; text: string }> {
+    let data = ""
+    for (let guard = 0; guard < 500; guard++) {
+      const idx = this.#rx.indexOf(CRLF)
+      if (idx === -1) {
+        const buf = new Uint8Array(8192)
+        const n = await this.#conn.read(buf)
+        if (n === null) break
+        this.#rx += this.#dec.decode(buf.subarray(0, n), { stream: true })
+        continue
+      }
+      const line = this.#rx.slice(0, idx)
+      this.#rx = this.#rx.slice(idx + 2)
+      data += line + "\n"
+      const m = /^(\d{3})([ -])/.exec(line)
+      if (m && m[2] === " ") return { code: Number(m[1]), text: data.trim() }
+    }
+    return { code: -1, text: data.trim() }
+  }
+
+  async #expect(ok: number[], what: string): Promise<void> {
+    const r = await this.#read()
+    if (!ok.includes(r.code)) throw new Error(`${what} 失败：${r.text}`)
+  }
+
+  async send(opts: { to: string; subject: string; text: string; html: string }): Promise<void> {
+    await this.#expect([220], "SMTP 握手")
+    await this.#cmd("EHLO game-jam"); await this.#expect([250], "EHLO")
+    await this.#cmd("AUTH LOGIN"); await this.#expect([334], "AUTH LOGIN")
+    await this.#cmd(toBase64(enc8.encode(SMTP_USER))); await this.#expect([334], "AUTH 用户名")
+    await this.#cmd(toBase64(enc8.encode(SMTP_PASS))); await this.#expect([235], "AUTH 认证")
+    await this.#cmd(`MAIL FROM:<${SMTP_USER}>`); await this.#expect([250], "MAIL FROM")
+    await this.#cmd(`RCPT TO:<${opts.to}>`); await this.#expect([250, 251], "RCPT TO")
+    await this.#cmd("DATA"); await this.#expect([354], "DATA")
+    const stuffed = buildMessage(opts).split(CRLF).map((l) => (l.startsWith(".") ? "." + l : l)).join(CRLF)
+    await this.#conn.write(enc8.encode(stuffed + CRLF + "." + CRLF))
+    await this.#expect([250], "投递")
+    try { await this.#cmd("QUIT") } catch (_) { /* ignore */ }
+  }
+}
+
+async function sendMail(opts: { to: string; subject: string; text: string; html: string }): Promise<void> {
+  const session = await SmtpSession.open()
+  try {
+    await session.send(opts)
+  } finally {
+    session.close()
   }
 }
 
@@ -316,23 +465,8 @@ Deno.serve(async (req) => {
     const { subject, html, text } = compose(k, ctx)
 
     // ---- 发送 ----
-    const client = new SMTPClient({
-      connection: {
-        hostname: SMTP_HOST,
-        port: SMTP_PORT,
-        tls: true,
-        auth: { username: SMTP_USER, password: SMTP_PASS },
-      },
-    })
-
     try {
-      await client.send({
-        from: `2026 Game Jam <${SMTP_USER}>`,
-        to: toEmail,
-        subject,
-        content: text,
-        html,
-      })
+      await sendMail({ to: toEmail, subject, text, html })
     } catch (sendErr) {
       await admin.from("email_log").upsert({
         kind: k,
@@ -345,8 +479,6 @@ Deno.serve(async (req) => {
         last_error: String(sendErr).slice(0, 500),
       }, { onConflict: "dedupe_key" })
       return json({ error: "邮件发送失败", detail: String(sendErr).slice(0, 300) }, 502, cors)
-    } finally {
-      try { await client.close() } catch (_) { /* ignore */ }
     }
 
     await admin.from("email_log").upsert({
