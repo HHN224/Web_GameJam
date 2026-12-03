@@ -59,9 +59,11 @@ function userAvatar(p: any): string {
 async function loadProfiles() {
   if (profiles.value.length > 0) return
   loading.value = true
+  // 必须读 participant_directory 视图：profiles 表受 RLS 限制（只能读自己那行），
+  // 直接查会让「找队友」列表只剩自己，导致队长永远无法选人发邀请。
   const { data } = await supabase
-    .from('profiles')
-    .select('id,name,avatar,role,bio,themes,github_id,discord,twitter,telegram,linkedin,website,looking_for_team,team_id')
+    .from('game_jam_participant_directory')
+    .select('id,name,avatar,role,bio,looking_for_team,team_id,created_at')
     .order('created_at', { ascending: false })
   profiles.value = data || []
   loading.value = false

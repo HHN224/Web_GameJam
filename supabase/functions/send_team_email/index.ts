@@ -10,6 +10,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const SMTP_HOST = Deno.env.get("SMTP_HOST") ?? "smtp.163.com"
 const SMTP_PORT = Number(Deno.env.get("SMTP_PORT") ?? "465")
+// SMTP_TLS=false 时使用明文 SMTP（本地 Mailpit 等无 TLS 的收信器）；生产保持默认 true
+const SMTP_TLS = (Deno.env.get("SMTP_TLS") ?? "true") !== "false"
 const SMTP_USER = Deno.env.get("SMTP_USER") ?? "" // 完整邮箱地址
 const SMTP_PASS = Deno.env.get("SMTP_PASS") ?? "" // 163「客户端授权码」，不是登录密码
 const SITE_URL = Deno.env.get("SITE_URL") ?? "https://68.64.183.239"
@@ -236,16 +238,18 @@ function buildMessage(opts: { to: string; subject: string; text: string; html: s
 }
 
 class SmtpSession {
-  #conn: Deno.TlsConn
+  #conn: Deno.TlsConn | Deno.Conn
   #rx = ""
   #dec = new TextDecoder()
 
-  private constructor(conn: Deno.TlsConn) {
+  private constructor(conn: Deno.TlsConn | Deno.Conn) {
     this.#conn = conn
   }
 
   static async open(): Promise<SmtpSession> {
-    const conn = await Deno.connectTls({ hostname: SMTP_HOST, port: SMTP_PORT })
+    const conn = SMTP_TLS
+      ? await Deno.connectTls({ hostname: SMTP_HOST, port: SMTP_PORT })
+      : await Deno.connect({ hostname: SMTP_HOST, port: SMTP_PORT })
     return new SmtpSession(conn)
   }
 
@@ -285,9 +289,11 @@ class SmtpSession {
   async send(opts: { to: string; subject: string; text: string; html: string }): Promise<void> {
     await this.#expect([220], "SMTP 握手")
     await this.#cmd("EHLO game-jam"); await this.#expect([250], "EHLO")
-    await this.#cmd("AUTH LOGIN"); await this.#expect([334], "AUTH LOGIN")
-    await this.#cmd(toBase64(enc8.encode(SMTP_USER))); await this.#expect([334], "AUTH 用户名")
-    await this.#cmd(toBase64(enc8.encode(SMTP_PASS))); await this.#expect([235], "AUTH 认证")
+    if (SMTP_USER && SMTP_PASS) {
+      await this.#cmd("AUTH LOGIN"); await this.#expect([334], "AUTH LOGIN")
+      await this.#cmd(toBase64(enc8.encode(SMTP_USER))); await this.#expect([334], "AUTH 用户名")
+      await this.#cmd(toBase64(enc8.encode(SMTP_PASS))); await this.#expect([235], "AUTH 认证")
+    }
     await this.#cmd(`MAIL FROM:<${SMTP_USER}>`); await this.#expect([250], "MAIL FROM")
     await this.#cmd(`RCPT TO:<${opts.to}>`); await this.#expect([250, 251], "RCPT TO")
     await this.#cmd("DATA"); await this.#expect([354], "DATA")
@@ -314,7 +320,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors)
 
-  if (!SMTP_USER || !SMTP_PASS) {
+  if (SMTP_TLS && (!SMTP_USER || !SMTP_PASS)) {
     return json({ error: "SMTP 未配置：请设置 SMTP_USER 与 SMTP_PASS（163 需用客户端授权码）" }, 500, cors)
   }
 
