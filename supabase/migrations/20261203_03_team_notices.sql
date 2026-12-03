@@ -14,6 +14,10 @@ BEGIN;
 -- ---------- 1. 表更名并放宽 result 取值 ----------
 ALTER TABLE IF EXISTS public.team_join_notices RENAME TO team_notices;
 
+-- 更名保留原有授权。收回早期版本 02 曾授予的整表 UPDATE 权限。
+REVOKE UPDATE ON public.team_notices FROM PUBLIC, anon, authenticated;
+GRANT UPDATE (seen_at) ON public.team_notices TO authenticated;
+
 DO $$
 BEGIN
   IF EXISTS (

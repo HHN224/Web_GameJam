@@ -23,9 +23,9 @@ CREATE INDEX IF NOT EXISTS idx_join_notices_unseen
 
 ALTER TABLE public.team_join_notices ENABLE ROW LEVEL SECURITY;
 
--- 只能读自己的；且只允许把 seen_at 改掉（用 UPDATE 策略限制到自己的行）
-REVOKE ALL ON public.team_join_notices FROM anon, authenticated;
-GRANT SELECT, UPDATE ON public.team_join_notices TO authenticated;
+-- 列级授权限制可写字段，RLS 策略限制只能操作自己的通知。
+REVOKE ALL ON public.team_join_notices FROM PUBLIC, anon, authenticated;
+GRANT SELECT, UPDATE (seen_at) ON public.team_join_notices TO authenticated;
 GRANT ALL ON public.team_join_notices TO service_role;
 
 DROP POLICY IF EXISTS join_notices_select_own ON public.team_join_notices;

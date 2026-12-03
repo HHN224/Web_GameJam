@@ -8,6 +8,71 @@ process.env.GAME_JAM_DEMO_DB = 'memory://'
 
 type Database = Awaited<ReturnType<typeof openDemoDatabase>>
 
+test('notification migrations restrict read receipts to their owner and preserve team disbanding', async () => {
+  const db = await openDemoDatabase()
+  const leader = randomUUID()
+  const member = randomUUID()
+  const team = randomUUID()
+  const ownNotice = randomUUID()
+  const otherNotice = randomUUID()
+  const migrations = new URL('../supabase/migrations/', import.meta.url)
+
+  async function asMember<T>(statement: string, args: unknown[]) {
+    return db.transaction(async tx => {
+      await tx.exec('set local role authenticated')
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [member])
+      return (await tx.query<T>(statement, args)).rows
+    })
+  }
+
+  async function checkPermissions(table: 'team_join_notices' | 'team_notices') {
+    const { rows } = await db.query<{ column_name: string }>(`
+      select column_name from information_schema.columns
+      where table_schema = 'public' and table_name = $1
+        and has_column_privilege('authenticated', 'public.' || $1, column_name, 'UPDATE')
+    `, [table])
+    assert.deepEqual(rows.map(row => row.column_name), ['seen_at'])
+    assert.deepEqual(await asMember(`select id from public.${table}`, []), [{ id: ownNotice }])
+    assert.deepEqual(await asMember(`update public.${table} set seen_at = now() where id = $1 returning id`, [ownNotice]), [{ id: ownNotice }])
+    assert.deepEqual(await asMember(`update public.${table} set seen_at = now() where id = $1 returning id`, [otherNotice]), [])
+    await assert.rejects(asMember(`update public.${table} set result = 'rejected' where id = $1`, [ownNotice]), { code: '42501' })
+  }
+
+  try {
+    await db.exec(`
+      create role service_role;
+      create function public.is_game_jam_admin() returns boolean language sql as $$ select false $$;
+      create function public.require_game_jam_open() returns void language plpgsql as $$ begin return; end $$;
+      create table public.profiles (id uuid primary key, team_id uuid references public.teams on delete set null);
+      alter table public.teams add column pending_joins uuid[] not null default '{}';
+    `)
+    await db.query("insert into public.teams (id, name, leader_id) values ($1, '验收队', $2)", [team, leader])
+    await db.query('insert into public.profiles values ($1, $3), ($2, $3)', [leader, member, team])
+    await db.exec(await readFile(new URL('20261203_01_email_log.sql', migrations), 'utf8'))
+    await db.exec(await readFile(new URL('20261203_02_join_notices.sql', migrations), 'utf8'))
+    await db.query(`
+      insert into public.team_join_notices (id, user_id, team_id, result)
+      values ($1, $3, $5, 'approved'), ($2, $4, $5, 'approved')
+    `, [ownNotice, otherNotice, member, leader, team])
+    await checkPermissions('team_join_notices')
+
+    await db.exec('grant update on public.team_join_notices to authenticated')
+    await db.exec(await readFile(new URL('20261203_03_team_notices.sql', migrations), 'utf8'))
+    await checkPermissions('team_notices')
+    await db.transaction(async tx => {
+      await tx.exec('set local role authenticated')
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [leader])
+      await tx.query('select public.leave_team($1)', [team])
+    })
+    const { rows } = await db.query('select user_id, team_name from public.team_notices where result = $1', ['team_disbanded'])
+    assert.deepEqual(rows, [{ user_id: member, team_name: '验收队' }])
+    assert.deepEqual((await db.query('select team_id from public.profiles')).rows, [{ team_id: null }, { team_id: null }])
+    assert.deepEqual((await db.query('select id from public.teams where id = $1', [team])).rows, [])
+  } finally {
+    await db.close()
+  }
+})
+
 async function installAdminRoles(db: Database, admin: string) {
   const migration = await readFile(new URL('../supabase/migrations/20261201_01_game_jam.sql', import.meta.url), 'utf8')
   await db.exec('create table auth.users (id uuid primary key)')
