@@ -1,0 +1,21 @@
+[Unit]
+Description=Back up Game Jam database and Storage images
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/game-jam-backup/connection
+ExecStart=/usr/bin/python3 /usr/local/lib/game-jam/backup.py
+UMask=0077
+Nice=10
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+ReadWritePaths=/var/backups/game-jam
+TimeoutStartSec=20min
+Restart=on-failure
+RestartSec=5min

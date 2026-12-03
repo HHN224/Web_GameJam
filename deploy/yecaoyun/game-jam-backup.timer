@@ -1,0 +1,9 @@
+[Unit]
+Description=Game Jam backup every six hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

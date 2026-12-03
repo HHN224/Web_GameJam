@@ -4,6 +4,8 @@ import VisionPage from './pages/VisionPage.vue'
 import RulesPage from './pages/RulesPage.vue'
 import ProfilePage from './pages/ProfilePage.vue'
 import AdminPage from './pages/AdminPage.vue'
+import ProjectsPage from './pages/ProjectsPage.vue'
+import SubmitPage from './pages/SubmitPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -13,8 +15,8 @@ const router = createRouter({
     { path: '/rules', component: RulesPage },
     { path: '/profile/:id', component: ProfilePage },
     { path: '/admin', component: AdminPage },
-    { path: '/projects', component: () => import('./pages/ProjectsPage.vue') },
-    { path: '/submit', component: () => import('./pages/SubmitPage.vue') },
+    { path: '/projects', component: ProjectsPage },
+    { path: '/submit', component: SubmitPage },
   ],
   scrollBehavior(to, _from, savedPosition) {
     if (savedPosition) return savedPosition

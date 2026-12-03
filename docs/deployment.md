@@ -5,7 +5,8 @@
 活动站点托管在野草云，由 Nginx 提供 HTTPS。浏览器通过站点同源地址访问 Supabase 的认证、数据库、实时接口及作品图片存储。
 
 1. 新建 Supabase 项目，在 SQL Editor 依文件名顺序执行 `supabase/migrations/` 下的脚本。基础建表语句已经收录在 `20260421_00_bootstrap.sql`，无需再次执行文档中的建表示例。
-2. 使用 `main` 分支构建前端。将 `VITE_SITE_URL` 和 `VITE_SUPABASE_URL` 设为正式站 HTTPS 地址，将 `VITE_SUPABASE_ANON_KEY` 设为 Supabase 的 publishable key。上传 `dist/` 的内容到新版本目录后，将 `/var/www/game-jam/current` 切换到该目录。
+2. 从已推送的确切提交运行 `npm ci`、`npm run test:showcase` 和 `npm run build`。将 `VITE_SITE_URL` 和 `VITE_SUPABASE_URL` 设为正式站 HTTPS 地址，`VITE_SUPABASE_ANON_KEY` 使用项目 publishable key。一次归档整个 `dist/`，核对传输前后的 SHA-256，把提交号和摘要写入发布记录。每次解包至全新的发布目录，禁止手工修改编译后的 JS 或拼接两次构建的入口与分块。
+   切换前保存当前符号链接目标，并验证前一版归档与回滚命令。为已打开的页面保留上一版不可变资源；同名文件必须逐字节相同。在服务器发布锁内，以同文件系统临时符号链接加 `mv -Tf` 原子替换 `current`。用浏览器从首页进入作品展区，再直接打开和刷新 `/projects`、`/submit`，确认显示符合当前活动窗口的正文。回滚只切换静态目录。
 3. 部署 [Nginx 配置](../deploy/yecaoyun/nginx.conf)。证书由 `game-jam-certificate.timer` 定时续期，续期成功后自动重新加载 Nginx。
 4. 在 Supabase 的 Authentication → URL Configuration 中将 Site URL 设为正式站 HTTPS 地址。在 Sign In / Providers → Email 中保留邮箱登录和新用户报名，关闭 Confirm email。参赛者只需提供邮箱和密码，昵称选填。网站不提供邮件找回密码。
 
