@@ -14,6 +14,9 @@ const SMTP_PORT = Number(Deno.env.get("SMTP_PORT") ?? "465")
 const SMTP_TLS = (Deno.env.get("SMTP_TLS") ?? "true") !== "false"
 const SMTP_USER = Deno.env.get("SMTP_USER") ?? "" // 完整邮箱地址
 const SMTP_PASS = Deno.env.get("SMTP_PASS") ?? "" // 163「客户端授权码」，不是登录密码
+// 发件人地址：默认与登录账号一致（163 等要求 From 必须等于认证账号）；
+// 测试环境用无认证 SMTP 时可单独指定 SMTP_FROM。
+const SMTP_FROM = Deno.env.get("SMTP_FROM") || SMTP_USER
 const SITE_URL = Deno.env.get("SITE_URL") ?? "https://68.64.183.239"
 const SITE_ORIGIN = new URL(SITE_URL).origin
 
@@ -215,7 +218,7 @@ function buildMessage(opts: { to: string; subject: string; text: string; html: s
   const body = (s: string) => wrap76(toBase64(enc8.encode(s)))
   return [
     `Subject: ${encodeSubject(opts.subject)}`,
-    `From: 2026 Game Jam <${SMTP_USER}>`,
+    `From: 2026 Game Jam <${SMTP_FROM}>`,
     `To: <${opts.to}>`,
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${crypto.randomUUID()}@68.64.183.239>`,
