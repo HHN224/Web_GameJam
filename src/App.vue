@@ -7,6 +7,8 @@ import PageTrail from './components/layout/PageTrail.vue'
 import AppFooter from './components/layout/AppFooter.vue'
 import InteractiveEffects from './components/effects/InteractiveEffects.vue'
 import AnnouncementBanner from './components/effects/AnnouncementBanner.vue'
+import InvitationsModal from './components/effects/InvitationsModal.vue'
+import BuildersModal from './components/effects/BuildersModal.vue'
 import { onMounted, onUnmounted } from 'vue'
 import { refreshGameJamWindow } from './composables/useGameJam'
 
@@ -25,6 +27,8 @@ onUnmounted(() => window.clearInterval(scheduleTimer))
 <template>
   <AppHeader />
   <AnnouncementBanner />
+  <InvitationsModal />
+  <BuildersModal />
   <PageTrail v-if="$route.path !== '/'" />
   <router-view v-slot="{ Component }">
     <component :is="Component" :key="$route.path" class="route-page" />
