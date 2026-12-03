@@ -1,44 +1,32 @@
-import { onMounted } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 
-/**
- * Safari blocks autoplay even with muted+playsinline.
- * This forces .play() and falls back to showing the poster
- * as a background image if the video won't play.
- */
 export function useVideoAutoplay() {
+  let cleanup: (() => void) | undefined
   onMounted(() => {
-    function handleVideos() {
-      document.querySelectorAll('video[autoplay]').forEach((v) => {
-        const video = v as HTMLVideoElement
-
-        // Set poster as background so it shows through if video is black/paused
-        if (video.poster) {
-          video.style.backgroundImage = `url(${video.poster})`
-          video.style.backgroundSize = 'cover'
-          video.style.backgroundPosition = 'center'
-        }
-
-        if (video.paused) {
-          video.play().catch(() => {
-            // Autoplay blocked — video stays paused, poster background visible
-          })
-        }
-      })
+    const video = document.querySelector<HTMLVideoElement>('video[data-ambient]')
+    if (!video) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let visible = false
+    function sync() {
+      if (visible && !document.hidden && !reduced.matches) {
+        void video!.play().catch(() => { /* The poster remains visible if autoplay is blocked. */ })
+      } else {
+        video!.pause()
+      }
     }
-
-    handleVideos()
-    setTimeout(handleVideos, 500)
-    setTimeout(handleVideos, 2000)
-
-    // Fallback: play on first user interaction
-    const onInteract = () => {
-      handleVideos()
-      document.removeEventListener('click', onInteract)
-      document.removeEventListener('touchstart', onInteract)
-      document.removeEventListener('scroll', onInteract)
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      sync()
+    })
+    observer.observe(video)
+    reduced.addEventListener('change', sync)
+    document.addEventListener('visibilitychange', sync)
+    cleanup = () => {
+      observer.disconnect()
+      reduced.removeEventListener('change', sync)
+      document.removeEventListener('visibilitychange', sync)
+      video.pause()
     }
-    document.addEventListener('click', onInteract, { once: true })
-    document.addEventListener('touchstart', onInteract, { once: true })
-    document.addEventListener('scroll', onInteract, { once: true })
   })
+  onUnmounted(() => cleanup?.())
 }

@@ -39,7 +39,12 @@ onMounted(() => {
     typeTimer = setTimeout(typeLoop, isDeleting ? 50 : 80)
   }
 
-  typeLoop()
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    typedLine.value = t('hero.lines')[0]
+    showCursor.value = false
+  } else {
+    typeLoop()
+  }
 })
 
 onUnmounted(() => {
@@ -53,20 +58,6 @@ const timeUnits = [
   { key: 'hero.secs', value: seconds },
 ]
 
-
-// Magnetic button effect
-const ctaRef = ref<HTMLElement | null>(null)
-const ctaTransform = ref('')
-function onCtaMouseMove(e: MouseEvent) {
-  if (!ctaRef.value) return
-  const rect = ctaRef.value.getBoundingClientRect()
-  const x = e.clientX - rect.left - rect.width / 2
-  const y = e.clientY - rect.top - rect.height / 2
-  ctaTransform.value = `translate(${x * 0.3}px, ${y * 0.3}px)`
-}
-function onCtaMouseLeave() {
-  ctaTransform.value = 'translate(0, 0)'
-}
 
 // Scroll indicator fade
 const isScrolled = ref(false)
@@ -89,8 +80,8 @@ onMounted(() => {
     <!-- Background video -->
     <div class="absolute inset-0">
       <video
-        autoplay loop muted playsinline webkit-playsinline
-        preload="auto"
+        data-ambient loop muted playsinline webkit-playsinline
+        preload="none"
         poster="/photos/hero-bg-poster.jpg"
         class="w-full h-full object-cover opacity-30"
         style="will-change: transform; transform: translateZ(0);"
@@ -117,20 +108,15 @@ onMounted(() => {
       <!-- Main title -->
       <div class="mb-4">
         <h1 class="shimmer-text text-5xl md:text-7xl lg:text-9xl pb-2" style="font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 400; line-height: 1.1;">{{ t('hero.name') }}</h1>
-        <div class="heading-serif text-2xl md:text-4xl lg:text-5xl text-text-primary mt-3">{{ typedLine }}<span v-if="showCursor" class="animate-pulse">|</span></div>
+        <div class="min-h-[1.3em] heading-serif text-2xl md:text-4xl lg:text-5xl text-text-primary mt-3">{{ typedLine }}<span v-if="showCursor" class="animate-pulse">|</span></div>
 
         <!-- CTA -->
         <div class="mx-auto mt-6 flex w-fit max-w-full flex-col justify-center gap-3 sm:flex-row sm:gap-5">
-          <a
-            ref="ctaRef"
-            href="#teams"
-            @mousemove="onCtaMouseMove"
-            @mouseleave="onCtaMouseLeave"
+          <RouterLink to="/#teams"
             class="hero-cta inline-flex min-h-11 items-center justify-center px-8 py-3 text-sm font-semibold uppercase tracking-widest text-white"
-            :style="{ transform: ctaTransform || undefined }"
           >
             {{ t('nav.applyNow') }}
-          </a>
+          </RouterLink>
           <router-link
             to="/rules"
             class="inline-flex min-h-11 items-center justify-center border border-text-primary/70 bg-bg-card/85 px-8 py-3 text-sm font-semibold text-text-primary transition-colors hover:border-accent hover:text-accent"
@@ -189,9 +175,24 @@ onMounted(() => {
 
 <style scoped>
 .hero-cta {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, #2c3e6b, #16A085);
   box-shadow: 0 0 0 rgba(59, 130, 246, 0);
   transition: transform 0.2s ease-out, box-shadow 0.4s ease, filter 0.4s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-cta::after {
+    content: '';
+    position: absolute;
+    inset: -30% 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 24%) 50%, transparent 70%);
+    transform: translateX(-110%);
+  }
+  .hero-cta:is(:hover, :focus-visible)::after { animation: button-sheen 620ms ease-out; }
+  @keyframes button-sheen { to { transform: translateX(110%); } }
 }
 
 .hero-cta:hover {

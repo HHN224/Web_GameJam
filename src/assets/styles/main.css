@@ -177,7 +177,7 @@
 
 /* === Global === */
 html {
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
 }
@@ -576,4 +576,20 @@ input:focus, textarea:focus, select:focus {
 .scrolled .animate-bounce-slow {
   opacity: 0;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-page { animation: page-enter 160ms ease-out; }
+  @keyframes page-enter { from { opacity: .6; } to { opacity: 1; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  .reveal, .reveal-left, .reveal-right, .reveal-blur, .reveal-scale {
+    opacity: 1; transform: none; filter: none;
+  }
 }

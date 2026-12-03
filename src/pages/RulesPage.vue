@@ -4,12 +4,8 @@ import { rulesSections, rulesTitle } from '../content/gameJamRules'
 </script>
 
 <template>
-  <main class="min-h-screen bg-bg-primary px-5 pb-20 pt-24 sm:px-8 sm:pt-28">
+  <main class="min-h-screen bg-bg-primary px-5 pb-20 pt-8 sm:px-8">
     <article class="mx-auto max-w-5xl" lang="zh-CN">
-      <router-link to="/" class="inline-flex pb-6 text-sm text-text-secondary transition-colors hover:text-accent">
-        返回首页
-      </router-link>
-
       <header class="border-b border-border pb-8 sm:pb-10">
         <h1 class="heading-serif max-w-4xl text-balance text-[clamp(1.9rem,5vw,3.65rem)] leading-tight text-text-primary">
           {{ rulesTitle }}

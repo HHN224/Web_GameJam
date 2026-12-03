@@ -333,7 +333,7 @@ watch(() => user.value?.id, async (id, _, onCleanup) => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-950 text-gray-200 pt-20 pb-16">
+  <div class="min-h-screen bg-gray-950 text-gray-200 pt-8 pb-16">
     <!-- Auth gate -->
     <div v-if="!authed" class="max-w-sm mx-auto px-6 pt-20">
       <h1 class="text-2xl font-bold text-white mb-6 text-center">活动管理后台</h1>

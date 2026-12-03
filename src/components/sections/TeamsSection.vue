@@ -161,7 +161,9 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
           <p v-if="registrationOpen" class="text-xs text-accent mt-3">招募中</p>
         </button>
       </div>
-      <p v-else-if="ready" class="text-center text-sm text-text-secondary border border-border py-8">还没有队伍。</p>
+      <p v-else role="status" class="text-center text-sm text-text-secondary border border-border py-8">
+        {{ ready ? '还没有队伍。' : '正在加载队伍…' }}
+      </p>
     </div>
 
     <Teleport to="body">

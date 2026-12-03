@@ -3,6 +3,7 @@ import { provideI18n } from './composables/useI18n'
 import { provideAuth } from './composables/useAuth'
 import { provideTheme } from './composables/useTheme'
 import AppHeader from './components/layout/AppHeader.vue'
+import PageTrail from './components/layout/PageTrail.vue'
 import AppFooter from './components/layout/AppFooter.vue'
 import InteractiveEffects from './components/effects/InteractiveEffects.vue'
 import AnnouncementBanner from './components/effects/AnnouncementBanner.vue'
@@ -24,7 +25,10 @@ onUnmounted(() => window.clearInterval(scheduleTimer))
 <template>
   <AppHeader />
   <AnnouncementBanner />
-  <router-view />
+  <PageTrail v-if="$route.path !== '/'" />
+  <router-view v-slot="{ Component }">
+    <component :is="Component" :key="$route.path" class="route-page" />
+  </router-view>
   <AppFooter />
   <InteractiveEffects />
 </template>

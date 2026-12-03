@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import ClickPulse from './ClickPulse.vue'
 import confetti from 'canvas-confetti'
 
 // ============ 6. Scroll progress bar ============
@@ -84,6 +85,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 function triggerKonami() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   konamiActive.value = true
   // Big confetti burst
   const end = Date.now() + 3000
@@ -111,7 +113,7 @@ function triggerKonami() {
 function onCtaClick(e: MouseEvent) {
   const target = e.target as HTMLElement
   const cta = target.closest('.hero-cta, .confetti-trigger')
-  if (!cta) return
+  if (!cta || matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const rect = cta.getBoundingClientRect()
   confetti({
     particleCount: 60,
@@ -144,8 +146,9 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <ClickPulse />
   <!-- Scroll progress -->
-  <div class="fx-scroll-progress" :style="{ width: scrollProgress + '%' }"></div>
+  <div class="fx-scroll-progress" :style="{ transform: 'scaleX(' + scrollProgress / 100 + ')' }"></div>
 
   <!-- Cursor glow -->
   <div class="fx-cursor-glow" :style="{ transform: `translate(${cursorX}px, ${cursorY}px)` }"></div>
@@ -167,7 +170,8 @@ onUnmounted(() => {
   height: 2px;
   background: linear-gradient(90deg, #d4a017 0%, #E94B7E 50%, #3B82F6 100%);
   z-index: 9999;
-  transition: width 0.1s ease-out;
+  width: 100%;
+  transform-origin: left;
   box-shadow: 0 0 8px rgba(212, 160, 23, 0.6);
   pointer-events: none;
 }
@@ -185,7 +189,7 @@ onUnmounted(() => {
   will-change: transform;
   mix-blend-mode: screen;
 }
-@media (hover: none) {
+@media (hover: none), (prefers-reduced-motion: reduce) {
   .fx-cursor-glow { display: none; }
 }
 
@@ -198,7 +202,7 @@ onUnmounted(() => {
   pointer-events: none;
   z-index: 35;
 }
-@media (hover: none) {
+@media (hover: none), (prefers-reduced-motion: reduce) {
   .fx-particles { display: none; }
 }
 

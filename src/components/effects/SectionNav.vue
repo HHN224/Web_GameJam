@@ -2,17 +2,11 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from '../../composables/useI18n'
 
-const { t } = useI18n()
-const sections = computed(() => [
-  { id: 'teams', label: t('nav.teams') },
-  { id: 'about', label: t('nav.about') },
-  { id: 'schedule', label: t('nav.schedule') },
-  { id: 'faq', label: t('nav.faq') },
-])
+import { activeSection as activeId, homeSections, sectionOffset } from '../../composables/homeNavigation'
 
-const activeId = ref('')
+const { t } = useI18n()
+const sections = computed(() => homeSections.map(id => ({ id, label: t('nav.' + id) })))
 const nav = ref<HTMLElement>()
-const scrollOffset = 84
 let targets: HTMLElement[] = []
 let observer: ResizeObserver | undefined
 let frame: number | undefined
@@ -22,7 +16,7 @@ function updateActiveSection() {
   frame = requestAnimationFrame(() => {
     frame = undefined
     // Read all sections against the same line below the fixed header.
-    const readingLine = scrollOffset + 1
+    const readingLine = sectionOffset + 1
     activeId.value = targets.find(target => {
       const { top, bottom } = target.getBoundingClientRect()
       return top <= readingLine && readingLine < bottom
@@ -30,14 +24,6 @@ function updateActiveSection() {
   })
 }
 
-function scrollToSection(id: string) {
-  const target = targets.find(section => section.id === id)
-  if (!target) return
-  window.scrollTo({
-    top: window.scrollY + target.getBoundingClientRect().top - scrollOffset,
-    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-  })
-}
 
 onMounted(() => {
   const main = nav.value?.closest('main')
@@ -52,6 +38,7 @@ onMounted(() => {
   updateActiveSection()
 })
 onUnmounted(() => {
+  activeId.value = ''
   observer?.disconnect()
   window.removeEventListener('scroll', updateActiveSection)
   window.removeEventListener('resize', updateActiveSection)
@@ -61,11 +48,10 @@ onUnmounted(() => {
 
 <template>
   <nav ref="nav" class="section-nav" aria-label="Section navigation">
-    <a
+    <RouterLink
       v-for="s in sections"
       :key="s.id"
-      :href="'#' + s.id"
-      @click.prevent="scrollToSection(s.id)"
+      :to="{ path: '/', hash: '#' + s.id }"
       class="section-nav__item"
       :class="{ 'section-nav__item--active': activeId === s.id }"
       :aria-label="s.label"
@@ -73,7 +59,7 @@ onUnmounted(() => {
     >
       <span class="section-nav__dot"></span>
       <span class="section-nav__tooltip">{{ s.label }}</span>
-    </a>
+    </RouterLink>
   </nav>
 </template>
 
@@ -107,8 +93,8 @@ onUnmounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.25);
-  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  background: var(--color-border);
+  border: 1.5px solid var(--color-text-muted);
   transition: all 0.3s ease;
 }
 
@@ -119,11 +105,9 @@ onUnmounted(() => {
 }
 
 .section-nav__item--active .section-nav__dot {
-  background: #d4a017;
-  border-color: #d4a017;
-  width: 10px;
-  height: 10px;
-  box-shadow: 0 0 12px rgba(212, 160, 23, 0.6);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  transform: scale(1.25);
 }
 
 .section-nav__tooltip {

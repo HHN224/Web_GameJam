@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from '../../composables/useI18n'
 import { useAuth } from '../../composables/useAuth'
@@ -8,6 +8,7 @@ import { useTeams } from '../../composables/useTeams'
 import { registrationOpen, registrationStatus } from '../../composables/useGameJam'
 import { assetUrl } from '../../composables/api'
 import RulesConfirmationDialog from '../RulesConfirmationDialog.vue'
+import { homeSections, activeSection } from '../../composables/homeNavigation'
 import QRCode from 'qrcode'
 import { supabase } from '../../lib/supabase'
 
@@ -68,28 +69,24 @@ async function handleCancelJoin(teamId: string) {
 
 const scrolled = ref(false)
 const mobileOpen = ref(false)
+const route = useRoute()
 const router = useRouter()
+watch(() => route.fullPath, () => { mobileOpen.value = false })
 
 const navItems = computed(() => [
-  { label: t('nav.about'), href: '#about' },
-  { label: t('nav.teams'), href: '#teams' },
-  { label: t('nav.schedule'), href: '#schedule' },
-  { label: t('nav.faq'), href: '#faq' },
+  ...(route.path === '/' ? homeSections.map(id => ({
+    href: '/#' + id, label: t('nav.' + id), current: activeSection.value === id,
+  })) : []),
+  ...['vision', 'rules', 'projects'].map(id => ({
+    href: '/' + id, label: id === 'vision' ? (locale.value === 'zh' ? '活动介绍' : 'Vision') : t('nav.' + id),
+    current: route.path === '/' + id || (id === 'projects' && route.path === '/submit'),
+  })),
 ])
 
 function onScroll() {
   scrolled.value = window.scrollY > 50
 }
 
-function scrollTo(href: string) {
-  mobileOpen.value = false
-  const el = document.querySelector(href)
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth' })
-  } else {
-    void router.push({ path: '/', hash: href })
-  }
-}
 
 function handleOpenProfileEvent() { openProfileModal() }
 onMounted(() => { window.addEventListener('scroll', onScroll); window.addEventListener('open-profile-modal', handleOpenProfileEvent) })
@@ -169,7 +166,7 @@ async function confirmRegistration() {
     })
     if (ok && isLoggedIn.value) {
       showAuthModal.value = false
-      document.getElementById('teams')?.scrollIntoView({ behavior: 'smooth' })
+      void router.push('/#teams')
     }
   } finally {
     authLoading.value = false
@@ -287,43 +284,23 @@ async function saveProfile() {
 
 <template>
   <header
-    class="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
-    :class="scrolled ? 'bg-bg-primary/95 backdrop-blur-xl border-b border-border shadow-sm' : 'bg-transparent'"
+    class="fixed top-0 left-0 right-0 z-50 transition-colors duration-200"
+    :class="scrolled || mobileOpen || route.path !== '/' ? 'bg-bg-primary border-b border-border shadow-sm' : 'bg-transparent'"
   >
     <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-      <a href="/" class="flex items-center gap-3 group">
+      <RouterLink to="/" @click="mobileOpen = false" class="flex items-center gap-3 group">
         <!-- TODO: Replace with your event logo -->
         <span class="text-lg font-bold text-text-primary">{{ t('hero.name') }}</span>
-      </a>
+      </RouterLink>
 
       <!-- Desktop Nav -->
       <nav class="hidden lg:flex items-center gap-1.5 xl:gap-3">
-        <a
-          v-for="item in navItems"
-          :key="item.href"
-          @click.prevent="scrollTo(item.href)"
-          class="text-[11px] xl:text-xs text-text-primary/80 hover:text-text-primary transition-colors cursor-pointer relative after:content-[''] after:absolute after:bottom-[-4px] after:left-0 after:w-0 after:h-[2px] after:bg-accent after:transition-all hover:after:w-full"
-        >
+        <RouterLink v-for="item in navItems" :key="item.href" :to="item.href"
+          @click="mobileOpen = false" class="site-link"
+          :class="{ 'section-divider': item.href === '/vision' && route.path === '/' }"
+          :aria-current="item.current ? (item.href.includes('#') ? 'location' : 'page') : undefined">
           {{ item.label }}
-        </a>
-        <router-link
-          to="/vision"
-          class="text-[11px] xl:text-xs text-text-primary/80 hover:text-text-primary transition-colors cursor-pointer relative after:content-[''] after:absolute after:bottom-[-4px] after:left-0 after:w-0 after:h-[2px] after:bg-accent after:transition-all hover:after:w-full"
-        >
-          {{ locale === 'zh' ? '活动介绍' : 'Vision' }}
-        </router-link>
-        <router-link
-          to="/rules"
-          class="text-[11px] xl:text-xs text-text-primary/80 hover:text-accent transition-colors whitespace-nowrap"
-          active-class="text-accent"
-        >
-          {{ t('nav.rules') }}
-        </router-link>
-        <router-link to="/projects"
-          class="text-[11px] xl:text-xs text-text-primary/80 hover:text-accent transition-colors whitespace-nowrap"
-          active-class="text-accent">
-          {{ t('nav.projects') }}
-        </router-link>
+        </RouterLink>
 
         <!-- Theme toggle -->
         <button
@@ -368,13 +345,13 @@ async function saveProfile() {
             </Transition>
           </div>
         </template>
-        <a
+        <RouterLink
           v-if="!isLoggedIn || !user?.teamId"
-          href="/#teams"
+          to="/#teams"
           class="px-4 py-1.5 bg-btn-bg text-btn-text text-[11px] font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors whitespace-nowrap"
         >
           {{ t('nav.applyNow') }}
-        </a>
+        </RouterLink>
       </nav>
 
       <!-- Mobile Toggle -->
@@ -400,35 +377,13 @@ async function saveProfile() {
       leave-from-class="opacity-100 translate-y-0"
       leave-to-class="opacity-0 -translate-y-4"
     >
-      <div v-if="mobileOpen" class="lg:hidden bg-bg-primary border-t border-border px-6 py-4">
-        <a
-          v-for="item in navItems"
-          :key="item.href"
-          @click.prevent="scrollTo(item.href)"
-          class="block py-3 text-text-tertiary hover:text-text-primary transition-colors cursor-pointer"
-        >
+      <div v-if="mobileOpen" class="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto bg-bg-primary border-t border-border px-6 py-4">
+        <RouterLink v-for="item in navItems" :key="item.href" :to="item.href"
+          @click="mobileOpen = false" class="site-link mobile-link"
+          :class="{ 'section-divider': item.href === '/vision' && route.path === '/' }"
+          :aria-current="item.current ? (item.href.includes('#') ? 'location' : 'page') : undefined">
           {{ item.label }}
-        </a>
-        <router-link
-          to="/vision"
-          @click="mobileOpen = false"
-          class="block py-3 text-text-tertiary hover:text-text-primary transition-colors"
-        >
-          {{ locale === 'zh' ? '活动介绍' : 'Vision' }}
-        </router-link>
-        <router-link
-          to="/rules"
-          @click="mobileOpen = false"
-          class="block py-3 text-text-tertiary hover:text-accent transition-colors"
-          active-class="text-accent"
-        >
-          {{ t('nav.rules') }}
-        </router-link>
-        <router-link to="/projects" @click="mobileOpen = false"
-          class="block py-3 text-text-tertiary hover:text-accent transition-colors"
-          active-class="text-accent">
-          {{ t('nav.projects') }}
-        </router-link>
+        </RouterLink>
 
         <!-- Mobile user area -->
         <template v-if="isLoggedIn && user">
@@ -443,9 +398,9 @@ async function saveProfile() {
             {{ locale === 'zh' ? '退出登录' : 'Logout' }}
           </button>
         </template>
-        <a href="/#teams" class="mt-4 block text-center px-5 py-3 bg-btn-bg text-btn-text text-xs font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors">
+        <RouterLink to="/#teams" @click="mobileOpen = false" class="mt-4 block text-center px-5 py-3 bg-btn-bg text-btn-text text-xs font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors">
           {{ t('nav.applyNow') }}
-        </a>
+        </RouterLink>
       </div>
     </Transition>
   </header>
@@ -901,3 +856,11 @@ async function saveProfile() {
     </Transition>
   </Teleport>
 </template>
+
+<style scoped>
+.site-link { padding: .55rem .3rem; color: var(--color-text-secondary); font-size: .8rem; white-space: nowrap; transition: color .16s ease; }
+.site-link:hover, .site-link[aria-current] { color: var(--color-accent); }
+.section-divider { margin-inline-start: .35rem; padding-inline-start: .85rem; border-inline-start: 1px solid var(--color-border); }
+.mobile-link { display: block; padding: .65rem 0; }
+.mobile-link.section-divider { margin: .35rem 0 0; border: 0; border-top: 1px solid var(--color-border); }
+</style>

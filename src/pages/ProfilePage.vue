@@ -32,7 +32,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg-primary pt-24 pb-16">
+  <div class="min-h-screen bg-bg-primary pt-8 pb-16">
     <div class="max-w-md mx-auto px-6">
       <div v-if="loading" class="text-center text-text-secondary py-20">Loading...</div>
       <div v-else-if="!profile" class="text-center text-text-secondary py-20">User not found.</div>

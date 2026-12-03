@@ -224,13 +224,8 @@ const fileInputClass = inputClass + ' file:mr-3 file:cursor-pointer file:border-
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg-primary flex flex-col items-center py-24 px-4">
+  <div class="min-h-screen bg-bg-primary flex flex-col items-center pt-8 pb-24 px-4">
     <div class="w-full max-w-lg">
-      <router-link to="/" class="inline-flex items-center gap-2 text-text-tertiary hover:text-text-primary transition-colors mb-8">
-        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-        返回首页
-      </router-link>
-
       <h1 class="text-3xl font-bold text-text-primary mb-2">{{ workId ? '管理作品' : '提交作品' }}</h1>
       <p v-if="submissionsEnabled" class="text-sm text-text-secondary mb-8">{{ workId ? '队长可以修改或删除本队作品。' : '队长可提交游戏信息。展区开放后，公开作品将显示在展区。' }}</p>
 

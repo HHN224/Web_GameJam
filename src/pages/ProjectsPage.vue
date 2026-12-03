@@ -284,7 +284,7 @@ onUnmounted(() => {
 .showcase {
   --action-tint: var(--color-accent);
   min-height: 100vh;
-  padding: 7rem 1.5rem 5rem;
+  padding: 2rem 1.5rem 5rem;
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
 }
@@ -340,7 +340,7 @@ thead { background: var(--color-bg-elevated); }
 tbody tr:last-child > * { border-bottom: 0; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--action-tint); outline-offset: 3px; }
 @media (max-width: 760px) {
-  .showcase { padding: 5.7rem .95rem 3rem; }
+  .showcase { padding: 1.5rem .95rem 3rem; }
   .featured-work { grid-template-columns: 1fr; }
   .showcase-heading { align-items: start; flex-wrap: wrap; }
   .status-note { flex-basis: 100%; margin-inline-start: 0; }
