@@ -17,6 +17,9 @@ const SMTP_PASS = Deno.env.get("SMTP_PASS") ?? "" // 163「客户端授权码」
 // 发件人地址：默认与登录账号一致（163 等要求 From 必须等于认证账号）；
 // 测试环境用无认证 SMTP 时可单独指定 SMTP_FROM。
 const SMTP_FROM = Deno.env.get("SMTP_FROM") || SMTP_USER
+// 服务端密钥：新版 Supabase 项目可能只提供 SUPABASE_SECRET_KEY，
+// 这里两者都兼容，并在缺失时明确报错（否则会静默降级成"查不到数据"）。
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || ""
 const SITE_URL = Deno.env.get("SITE_URL") ?? "https://68.64.183.239"
 const SITE_ORIGIN = new URL(SITE_URL).origin
 
@@ -323,6 +326,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors)
 
+  if (!SERVICE_KEY) {
+    return json({ error: "服务端未配置 service key（SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY 均为空）" }, 500, cors)
+  }
+
   if (SMTP_TLS && (!SMTP_USER || !SMTP_PASS)) {
     return json({ error: "SMTP 未配置：请设置 SMTP_USER 与 SMTP_PASS（163 需用客户端授权码）" }, 500, cors)
   }
@@ -355,7 +362,7 @@ Deno.serve(async (req) => {
 
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      SERVICE_KEY,
     )
 
     // ---- 解析收件人与正文变量（全部服务端解析，客户端无法指定）----
@@ -367,11 +374,15 @@ Deno.serve(async (req) => {
       const inviteId = body.invite_id
       if (!inviteId) return json({ error: "缺少 invite_id" }, 400, cors)
 
-      const { data: inv } = await admin
+      const { data: inv, error: invErr } = await admin
         .from("team_invitations")
         .select("id, team_id, invited_user_id, invited_by, message, status")
         .eq("id", inviteId)
         .maybeSingle()
+      if (invErr) {
+        return json({ error: "读取邀请失败", detail: invErr.message,
+                      code: (invErr as { code?: string }).code ?? null }, 500, cors)
+      }
       if (!inv) return json({ error: "邀请不存在" }, 404, cors)
 
       if (k === "invite") {
@@ -398,11 +409,20 @@ Deno.serve(async (req) => {
       const teamId = body.team_id
       if (!teamId) return json({ error: "缺少 team_id" }, 400, cors)
 
-      const { data: team } = await admin
+      const { data: team, error: teamErr } = await admin
         .from("teams")
         .select("id, name, leader_id, pending_joins")
         .eq("id", teamId)
         .maybeSingle()
+      if (teamErr) {
+        // 权限不足 / service key 无效 / 表不存在 都会走到这里，必须暴露真实原因
+        return json({
+          error: "读取队伍失败",
+          detail: teamErr.message,
+          code: (teamErr as { code?: string }).code ?? null,
+          hint: "若为 42501 或 JWT 错误，说明函数的 service key 无效或权限不足",
+        }, 500, cors)
+      }
       if (!team) return json({ error: "队伍不存在" }, 404, cors)
 
       if (k === "join_request") {
