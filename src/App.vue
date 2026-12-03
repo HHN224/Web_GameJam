@@ -8,6 +8,7 @@ import AppFooter from './components/layout/AppFooter.vue'
 import InteractiveEffects from './components/effects/InteractiveEffects.vue'
 import AnnouncementBanner from './components/effects/AnnouncementBanner.vue'
 import PendingRequestsFab from './components/effects/PendingRequestsFab.vue'
+import JoinDecisionModal from './components/effects/JoinDecisionModal.vue'
 import { onMounted, onUnmounted } from 'vue'
 import { refreshGameJamWindow } from './composables/useGameJam'
 
@@ -27,6 +28,7 @@ onUnmounted(() => window.clearInterval(scheduleTimer))
   <AppHeader />
   <AnnouncementBanner />
   <PendingRequestsFab />
+  <JoinDecisionModal />
   <PageTrail v-if="$route.path !== '/'" />
   <router-view v-slot="{ Component }">
     <component :is="Component" :key="$route.path" class="route-page" />
