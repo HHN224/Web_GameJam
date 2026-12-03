@@ -1,203 +1,321 @@
 // Edge Function: send_team_email
-// Sends branded emails via SMTP.
-// Supported kinds: "invite" | "pending_reminder" | "accepted" | "declined"
+// 组队相关事务邮件（SMTP）。
+//
+// 安全模型（重要）：
+//   客户端只能声明「发生了什么事件」（kind + invite_id / team_id / user_id），
+//   收件人、正文变量一律由服务端从数据库解析。
+//   禁止客户端传入 to / data —— 否则任何注册用户都能借活动邮箱向任意人发信。
 
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
-const SMTP_HOST = "smtp.larksuite.com"
-const SMTP_PORT = 465
-const SMTP_USER = Deno.env.get("SMTP_USER") ?? "hackathon@example.com"
-const SMTP_PASS = Deno.env.get("SMTP_PASS")!
-const SITE_URL = Deno.env.get("SITE_URL") ?? "https://your-hackathon.example.com"
+const SMTP_HOST = Deno.env.get("SMTP_HOST") ?? "smtp.163.com"
+const SMTP_PORT = Number(Deno.env.get("SMTP_PORT") ?? "465")
+const SMTP_USER = Deno.env.get("SMTP_USER") ?? "" // 完整邮箱地址
+const SMTP_PASS = Deno.env.get("SMTP_PASS") ?? "" // 163「客户端授权码」，不是登录密码
+const SITE_URL = Deno.env.get("SITE_URL") ?? "https://68.64.183.239"
+const SITE_ORIGIN = new URL(SITE_URL).origin
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-}
+const ALLOWED_ORIGINS = new Set([SITE_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"])
 
-function wrap(title: string, innerHtml: string, cta?: { url: string; label: string }) {
-  const button = cta
-    ? `<div style="text-align:center;margin-bottom:32px">
-         <a href="${cta.url}" style="display:inline-block;padding:14px 32px;background:#d4a017;color:#000;font-weight:700;font-size:15px;text-decoration:none;letter-spacing:0.1em;text-transform:uppercase">${cta.label}</a>
-       </div>`
-    : ""
-  return `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;background:#0a0a0a;color:#e5e5e5">
-    <div style="text-align:center;margin-bottom:32px">
-      <!-- TODO: Replace with your event logo URL -->
-      <img src="" width="48" height="48" style="border-radius:50%" />
-    </div>
-    <h1 style="font-size:26px;font-weight:700;color:#ffffff;margin-bottom:20px;line-height:1.3">${title}</h1>
-    ${innerHtml}
-    ${button}
-    <hr style="border:none;border-top:1px solid #222;margin:32px 0"/>
-    <p style="color:#555;font-size:12px;text-align:center">[EVENT_NAME] · [CITY] · [VENUE]</p>
-  </div>`
-}
+const KINDS = [
+  "invite",
+  "accepted",
+  "declined",
+  "join_request",
+  "join_approved",
+  "join_rejected",
+] as const
+type Kind = (typeof KINDS)[number]
+const KIND_SET: Set<string> = new Set(KINDS)
 
-const P = (text: string) => `<p style="color:#cfcfcf;font-size:16px;line-height:1.7;margin-bottom:18px">${text}</p>`
-const B = (s: string) => `<strong style="color:#ffffff">${s}</strong>`
+const MAX_ATTEMPTS = 3
 
-interface Payload {
-  kind: "invite" | "pending_reminder" | "accepted" | "declined" | "join_request" | "join_approved" | "join_rejected"
-  to?: string
-  to_user_id?: string
-  invite_id?: string        // for invite/accepted/declined: look up from team_invitations
-  team_id?: string          // for join_*: team context
-  user_id?: string          // for join_*: the applicant
-  data?: Record<string, string>
-}
-
-async function hydrateFromTeamUser(teamId: string, applicantId: string) {
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)
-  const { data: team } = await admin.from("teams").select("name, leader_id").eq("id", teamId).single()
-  if (!team) return null
-  const [{ data: applicant }, { data: leader }, { data: appAuth }, { data: ldrAuth }] = await Promise.all([
-    admin.from("profiles").select("name").eq("id", applicantId).single(),
-    admin.from("profiles").select("name").eq("id", team.leader_id).single(),
-    admin.auth.admin.getUserById(applicantId),
-    admin.auth.admin.getUserById(team.leader_id),
-  ])
+function corsFor(req: Request): Record<string, string> {
+  const origin = req.headers.get("Origin") ?? ""
   return {
-    teamName: team.name,
-    applicantName: applicant?.name || "",
-    leaderName: leader?.name || "",
-    applicantEmail: appAuth.user?.email,
-    leaderEmail: ldrAuth.user?.email,
+    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.has(origin) ? origin : SITE_ORIGIN,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
   }
 }
 
-async function hydrateFromInvite(inviteId: string, kind: Payload["kind"]) {
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)
-  const { data: inv } = await admin.from("team_invitations").select("team_id, invited_user_id, invited_by, message").eq("id", inviteId).single()
-  if (!inv) return null
-  const [{ data: team }, { data: inviter }, { data: invitee }, { data: inviteeAuth }, { data: inviterAuth }] = await Promise.all([
-    admin.from("teams").select("name").eq("id", inv.team_id).single(),
-    admin.from("profiles").select("name").eq("id", inv.invited_by).single(),
-    admin.from("profiles").select("name").eq("id", inv.invited_user_id).single(),
-    admin.auth.admin.getUserById(inv.invited_user_id),
-    admin.auth.admin.getUserById(inv.invited_by),
-  ])
-  // For "invite" email goes to invitee; for "accepted"/"declined" email goes back to inviter (leader)
-  const toInvitee = kind === "invite"
-  return {
-    to: toInvitee ? inviteeAuth.user?.email : inviterAuth.user?.email,
-    data: {
-      leaderName: inviter?.name || "A team leader",
-      teamName: team?.name || "their team",
-      inviteeName: invitee?.name || "",
-      message: inv.message || "",
-    },
-  }
+function json(body: unknown, status: number, cors: Record<string, string>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  })
 }
 
-function compose(p: { kind: Payload["kind"]; data: Record<string,string> }): { subject: string; html: string; text: string } {
-  const { kind, data } = p
+// ---------- 模板 ----------
+
+function wrap(title: string, innerHtml: string, cta: { url: string; label: string }): string {
+  return `<div style="font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;max-width:520px;margin:0 auto;padding:40px 24px;background:#0a0a0a;color:#e5e5e5">
+  <h1 style="font-size:24px;font-weight:700;color:#ffffff;margin:0 0 20px;line-height:1.4">${title}</h1>
+  <div style="font-size:15px;line-height:1.8;color:#cfcfcf">${innerHtml}</div>
+  <div style="text-align:center;margin:32px 0">
+    <a href="${cta.url}" style="display:inline-block;padding:13px 30px;background:#d4a017;color:#000;font-weight:700;font-size:14px;text-decoration:none;letter-spacing:0.08em">${cta.label}</a>
+  </div>
+  <hr style="border:none;border-top:1px solid #222;margin:28px 0"/>
+  <p style="color:#666;font-size:12px;line-height:1.7;text-align:center;margin:0">
+    本邮件由 2026 Game Jam 报名系统自动发送，请勿直接回复。<br/>如需帮助，请在活动群内联系组织者。
+  </p>
+</div>`
+}
+
+const esc = (s: string) =>
+  String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+const P = (t: string) => `<p style="margin:0 0 16px">${t}</p>`
+const B = (t: string) => `<strong style="color:#ffffff">${esc(t)}</strong>`
+
+interface Ctx {
+  teamName: string
+  leaderName: string
+  applicantName: string
+  inviteeName: string
+  message: string
+}
+
+function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: string } {
+  const teamsUrl = `${SITE_URL}/#teams`
   if (kind === "invite") {
-    const subject = `${data.leaderName} invited you to team "${data.teamName}"`
-    const body = P(`Hi ${data.inviteeName || "there"},`)
-      + P(`${B(data.leaderName)} invited you to join their team ${B(`"${data.teamName}"`)} for the hackathon.`)
-      + (data.message ? P(`Their message: <em>"${data.message}"</em>`) : "")
-      + P("Head to the site to accept or decline this invitation.")
-    const html = wrap("You've been invited to a team!", body, { url: `${SITE_URL}/#teams`, label: "View Invitation" })
-    const text = `${data.leaderName} invited you to team "${data.teamName}". Visit ${SITE_URL}/#teams to respond.`
-    return { subject, html, text }
+    return {
+      subject: `【Game Jam】${d.leaderName} 邀请你加入队伍「${d.teamName}」`,
+      html: wrap(
+        "你收到一条组队邀请",
+        P(`${B(d.leaderName)} 邀请你加入队伍 ${B(d.teamName)}。`) +
+          (d.message ? P(`邀请留言：<em>${esc(d.message)}</em>`) : "") +
+          P("如果你愿意加入，请前往报名站接受邀请。"),
+        { url: teamsUrl, label: "查看邀请" },
+      ),
+      text: `${d.leaderName} 邀请你加入队伍「${d.teamName}」。请前往 ${teamsUrl} 处理。`,
+    }
   }
   if (kind === "join_request") {
-    const subject = `${data.applicantName || "Someone"} wants to join your team "${data.teamName}"`
-    const body = P(`Hi ${data.leaderName || "there"},`)
-      + P(`${B(data.applicantName || "A builder")} just requested to join your team ${B(`"${data.teamName}"`)}. Review their profile and approve or decline.`)
-    const html = wrap("New join request", body, { url: `${SITE_URL}/#teams`, label: "Review Request" })
-    return { subject, html, text: `${data.applicantName} wants to join "${data.teamName}". Visit ${SITE_URL}/#teams` }
+    return {
+      subject: `【Game Jam】${d.applicantName} 申请加入你的队伍「${d.teamName}」`,
+      html: wrap(
+        "有新的入队申请",
+        P(`你好，${B(d.leaderName)}。`) +
+          P(`${B(d.applicantName)} 刚刚申请加入你的队伍 ${B(d.teamName)}。`) +
+          P("请前往报名站查看对方资料，并决定通过或婉拒。"),
+        { url: teamsUrl, label: "处理申请" },
+      ),
+      text: `${d.applicantName} 申请加入队伍「${d.teamName}」。请前往 ${teamsUrl} 处理。`,
+    }
   }
   if (kind === "join_approved") {
-    const subject = `You're in team "${data.teamName}"!`
-    const body = P(`Hi ${data.applicantName || "there"},`)
-      + P(`${B(data.leaderName || "The team leader")} approved your request to join ${B(`"${data.teamName}"`)}. Welcome aboard!`)
-    const html = wrap("Welcome to the team!", body, { url: `${SITE_URL}/#teams`, label: "View Team" })
-    return { subject, html, text: `You're in team "${data.teamName}". Visit ${SITE_URL}/#teams` }
+    return {
+      subject: `【Game Jam】你已加入队伍「${d.teamName}」`,
+      html: wrap(
+        "入队申请已通过",
+        P(`你好，${B(d.applicantName)}。`) +
+          P(`${B(d.leaderName)} 已通过你的申请，你正式成为队伍 ${B(d.teamName)} 的一员。`) +
+          P("接下来可以和大家一起讨论选题、分工和开发计划了。"),
+        { url: teamsUrl, label: "查看我的队伍" },
+      ),
+      text: `你已加入队伍「${d.teamName}」。请前往 ${teamsUrl} 查看。`,
+    }
   }
   if (kind === "join_rejected") {
-    const subject = `Update on your request to join "${data.teamName}"`
-    const body = P(`Hi ${data.applicantName || "there"},`)
-      + P(`Unfortunately the leader of ${B(`"${data.teamName}"`)} couldn't take you this time. Plenty of other teams are still looking for members.`)
-    const html = wrap("Team update", body, { url: `${SITE_URL}/#teams`, label: "Browse Teams" })
-    return { subject, html, text: `Your request to "${data.teamName}" wasn't accepted. Visit ${SITE_URL}/#teams to find another.` }
-  }
-  if (kind === "pending_reminder") {
-    const subject = `You have pending join requests for "${data.teamName}"`
-    const body = P(`Hi ${data.leaderName || "there"},`)
-      + P(`${B(data.pendingCount)} ${Number(data.pendingCount) === 1 ? "builder has" : "builders have"} requested to join your team ${B(`"${data.teamName}"`)}.`)
-      + P("Review the requests so they don't get stuck waiting.")
-    const html = wrap("Pending join requests", body, { url: `${SITE_URL}/#teams`, label: "Review Requests" })
-    const text = `${data.pendingCount} pending request(s) for team "${data.teamName}". Visit ${SITE_URL}/#teams to review.`
-    return { subject, html, text }
+    return {
+      subject: `【Game Jam】「${d.teamName}」的入队申请未通过`,
+      html: wrap(
+        "入队申请结果",
+        P(`你好，${B(d.applicantName)}。`) +
+          P(`很遗憾，队伍 ${B(d.teamName)} 这次没有通过你的申请。`) +
+          P("不必灰心，站内还有其他队伍在招人，也可以自己发起组队。"),
+        { url: teamsUrl, label: "浏览其他队伍" },
+      ),
+      text: `「${d.teamName}」未通过你的入队申请。请前往 ${teamsUrl} 浏览其他队伍。`,
+    }
   }
   if (kind === "accepted") {
-    const subject = `${data.inviteeName || "Someone"} accepted your invite to "${data.teamName}"`
-    const body = P(`Hi ${data.leaderName || "there"},`)
-      + P(`${B(data.inviteeName || "A builder")} just accepted your invitation to join ${B(`"${data.teamName}"`)}. Welcome them and get started!`)
-    const html = wrap("Your team just grew!", body, { url: `${SITE_URL}/#teams`, label: "View Team" })
-    return { subject, html, text: `${data.inviteeName} accepted your invite to "${data.teamName}". Visit ${SITE_URL}/#teams` }
+    return {
+      subject: `【Game Jam】${d.inviteeName} 接受了你在「${d.teamName}」的邀请`,
+      html: wrap(
+        "你的队伍有新成员了",
+        P(`你好，${B(d.leaderName)}。`) +
+          P(`${B(d.inviteeName)} 接受了你的邀请，加入了队伍 ${B(d.teamName)}。`) +
+          P("记得和 TA 确认分工与联系方式。"),
+        { url: teamsUrl, label: "查看队伍" },
+      ),
+      text: `${d.inviteeName} 已加入队伍「${d.teamName}」。请前往 ${teamsUrl} 查看。`,
+    }
   }
-  // declined
-  const subject = `${data.inviteeName || "Someone"} declined your invite to "${data.teamName}"`
-  const body = P(`Hi ${data.leaderName || "there"},`)
-    + P(`${B(data.inviteeName || "A builder")} declined your invitation to join ${B(`"${data.teamName}"`)}. Don't worry, there are still plenty of builders looking for teams.`)
-  const html = wrap("Invitation declined", body, { url: `${SITE_URL}/#teams`, label: "Browse Builders" })
-  return { subject, html, text: `${data.inviteeName} declined your invite to "${data.teamName}". Visit ${SITE_URL}/#teams to find others.` }
+  return {
+    subject: `【Game Jam】${d.inviteeName} 婉拒了你在「${d.teamName}」的邀请`,
+    html: wrap(
+      "邀请结果",
+      P(`你好，${B(d.leaderName)}。`) +
+        P(`${B(d.inviteeName)} 婉拒了加入队伍 ${B(d.teamName)} 的邀请。`) +
+        P("可以继续在站内寻找其他队友。"),
+      { url: teamsUrl, label: "寻找队友" },
+    ),
+    text: `${d.inviteeName} 婉拒了加入「${d.teamName}」的邀请。请前往 ${teamsUrl} 寻找队友。`,
+  }
 }
 
+// ---------- 主流程 ----------
+
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders })
+  const cors = corsFor(req)
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors })
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors)
+
+  if (!SMTP_USER || !SMTP_PASS) {
+    return json({ error: "SMTP 未配置：请设置 SMTP_USER 与 SMTP_PASS（163 需用客户端授权码）" }, 500, cors)
+  }
 
   try {
     const authHeader = req.headers.get("Authorization")
-    if (!authHeader) return new Response(JSON.stringify({ error: "Missing auth" }), { status: 401, headers: corsHeaders })
+    if (!authHeader) return json({ error: "缺少登录凭证" }, 401, cors)
 
-    // Verify caller via Supabase (must be logged-in user)
-    const supabase = createClient(
+    // 校验调用者有合法登录态
+    const caller = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
+      { global: { headers: { Authorization: authHeader } } },
     )
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders })
+    const { data: { user } } = await caller.auth.getUser()
+    if (!user) return json({ error: "登录状态无效" }, 401, cors)
 
-    const payload = await req.json() as Payload
-
-    // Hydrate from invite_id if provided (preferred path for invite/accepted/declined)
-    if (payload.invite_id && !payload.data) {
-      const hydrated = await hydrateFromInvite(payload.invite_id, payload.kind)
-      if (!hydrated || !hydrated.to) return new Response(JSON.stringify({ error: "Invite not found or no email" }), { status: 400, headers: corsHeaders })
-      payload.to = hydrated.to
-      payload.data = hydrated.data
+    const body = await req.json().catch(() => ({})) as {
+      kind?: string
+      invite_id?: string
+      team_id?: string
+      user_id?: string
     }
 
-    // Hydrate from team_id + user_id for join_* kinds
-    if (!payload.data && payload.team_id && payload.user_id &&
-        (payload.kind === "join_request" || payload.kind === "join_approved" || payload.kind === "join_rejected")) {
-      const h = await hydrateFromTeamUser(payload.team_id, payload.user_id)
-      if (!h) return new Response(JSON.stringify({ error: "Team or user not found" }), { status: 400, headers: corsHeaders })
-      payload.data = {
-        leaderName: h.leaderName,
-        teamName: h.teamName,
-        applicantName: h.applicantName,
-        inviteeName: h.applicantName, // alias for compose
+    const kind = body.kind
+    if (!kind || !KIND_SET.has(kind)) {
+      return json({ error: `不支持的邮件类型：${kind ?? "(空)"}` }, 400, cors)
+    }
+    const k = kind as Kind
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    )
+
+    // ---- 解析收件人与正文变量（全部服务端解析，客户端无法指定）----
+    let targetUserId = ""
+    let dedupeKey = ""
+    const ctx: Ctx = { teamName: "", leaderName: "", applicantName: "", inviteeName: "", message: "" }
+
+    if (k === "invite" || k === "accepted" || k === "declined") {
+      const inviteId = body.invite_id
+      if (!inviteId) return json({ error: "缺少 invite_id" }, 400, cors)
+
+      const { data: inv } = await admin
+        .from("team_invitations")
+        .select("id, team_id, invited_user_id, invited_by, message, status")
+        .eq("id", inviteId)
+        .maybeSingle()
+      if (!inv) return json({ error: "邀请不存在" }, 404, cors)
+
+      if (k === "invite") {
+        if (inv.invited_by !== user.id) return json({ error: "只有邀请人可以发送该通知" }, 403, cors)
+        if (inv.status !== "pending") return json({ error: "该邀请已失效" }, 409, cors)
+        targetUserId = inv.invited_user_id
+      } else {
+        if (inv.invited_user_id !== user.id) return json({ error: "只有被邀请人可以发送该通知" }, 403, cors)
+        targetUserId = inv.invited_by
       }
-      payload.to = payload.kind === "join_request" ? h.leaderEmail : h.applicantEmail
-    }
-    payload.data = payload.data || {}
 
-    let toEmail = payload.to
-    if (!toEmail && payload.to_user_id) {
-      const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!)
-      const { data: adminUser } = await admin.auth.admin.getUserById(payload.to_user_id)
-      toEmail = adminUser.user?.email
-    }
-    if (!toEmail) return new Response(JSON.stringify({ error: "No recipient" }), { status: 400, headers: corsHeaders })
-    const { subject, html, text } = compose(payload as { kind: Payload["kind"]; data: Record<string,string>; to: string })
+      const [{ data: team }, { data: inviter }, { data: invitee }] = await Promise.all([
+        admin.from("teams").select("name").eq("id", inv.team_id).maybeSingle(),
+        admin.from("profiles").select("name").eq("id", inv.invited_by).maybeSingle(),
+        admin.from("profiles").select("name").eq("id", inv.invited_user_id).maybeSingle(),
+      ])
 
+      ctx.teamName = team?.name ?? "队伍"
+      ctx.leaderName = inviter?.name ?? "队长"
+      ctx.inviteeName = invitee?.name ?? "队友"
+      ctx.message = inv.message ?? ""
+      dedupeKey = `${k}:${inviteId}`
+    } else {
+      const teamId = body.team_id
+      if (!teamId) return json({ error: "缺少 team_id" }, 400, cors)
+
+      const { data: team } = await admin
+        .from("teams")
+        .select("id, name, leader_id, pending_joins")
+        .eq("id", teamId)
+        .maybeSingle()
+      if (!team) return json({ error: "队伍不存在" }, 404, cors)
+
+      if (k === "join_request") {
+        // 调用者必须是申请人本人，且确实存在待处理申请
+        if (team.pending_joins?.includes(user.id) !== true) {
+          return json({ error: "没有待处理的入队申请" }, 409, cors)
+        }
+        targetUserId = team.leader_id
+      } else {
+        // 通过/婉拒只有队长可发
+        if (team.leader_id !== user.id) return json({ error: "只有队长可以发送该通知" }, 403, cors)
+        const applicantId = body.user_id
+        if (!applicantId) return json({ error: "缺少 user_id" }, 400, cors)
+
+        // 校验库内状态与事件一致，避免重复或矛盾通知
+        const { data: applicant } = await admin
+          .from("profiles")
+          .select("id, name, team_id")
+          .eq("id", applicantId)
+          .maybeSingle()
+        if (!applicant) return json({ error: "申请人不存在" }, 404, cors)
+        if (k === "join_approved" && applicant.team_id !== team.id) {
+          return json({ error: "该成员尚未加入队伍" }, 409, cors)
+        }
+        if (k === "join_rejected" && applicant.team_id === team.id) {
+          return json({ error: "该成员已在队伍中" }, 409, cors)
+        }
+        targetUserId = applicantId
+        ctx.applicantName = applicant.name ?? "队友"
+        dedupeKey = `${k}:${teamId}:${applicantId}`
+      }
+
+      if (!ctx.applicantName || k === "join_request") {
+        const { data: applicantProfile } = await admin
+          .from("profiles").select("name").eq("id", user.id).maybeSingle()
+        ctx.applicantName = ctx.applicantName || applicantProfile?.name || "队友"
+      }
+      if (!ctx.leaderName) {
+        const { data: leaderProfile } = await admin
+          .from("profiles").select("name").eq("id", team.leader_id).maybeSingle()
+        ctx.leaderName = leaderProfile?.name ?? "队长"
+      }
+      ctx.teamName = team.name ?? "队伍"
+      if (k === "join_request") dedupeKey = `join_request:${teamId}:${user.id}`
+      if (k === "join_approved" || k === "join_rejected") ctx.inviteeName = ctx.applicantName
+    }
+
+    if (!targetUserId) return json({ error: "无法确定收件人" }, 400, cors)
+
+    const { data: targetAuth } = await admin.auth.admin.getUserById(targetUserId)
+    const toEmail = targetAuth?.user?.email
+    if (!toEmail) return json({ error: "收件人没有可用邮箱" }, 409, cors)
+
+    // ---- 幂等：已发送过则直接返回 ----
+    const { data: existing } = await admin
+      .from("email_log")
+      .select("id, status, attempts")
+      .eq("dedupe_key", dedupeKey)
+      .maybeSingle()
+
+    if (existing?.status === "sent") {
+      return json({ ok: true, deduped: true }, 200, cors)
+    }
+    const attempts = (existing?.attempts ?? 0) + 1
+    if (existing && attempts > MAX_ATTEMPTS) {
+      return json({ error: "该通知已达到重试上限" }, 409, cors)
+    }
+
+    const { subject, html, text } = compose(k, ctx)
+
+    // ---- 发送 ----
     const client = new SMTPClient({
       connection: {
         hostname: SMTP_HOST,
@@ -206,17 +324,45 @@ Deno.serve(async (req) => {
         auth: { username: SMTP_USER, password: SMTP_PASS },
       },
     })
-    await client.send({
-      from: `Hackathon <${SMTP_USER}>`,
-      to: toEmail,
-      subject,
-      content: text,
-      html,
-    })
-    await client.close()
 
-    return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } })
+    try {
+      await client.send({
+        from: `2026 Game Jam <${SMTP_USER}>`,
+        to: toEmail,
+        subject,
+        content: text,
+        html,
+      })
+    } catch (sendErr) {
+      await admin.from("email_log").upsert({
+        kind: k,
+        dedupe_key: dedupeKey,
+        to_user_id: targetUserId,
+        to_email: toEmail,
+        subject,
+        status: "failed",
+        attempts,
+        last_error: String(sendErr).slice(0, 500),
+      }, { onConflict: "dedupe_key" })
+      return json({ error: "邮件发送失败", detail: String(sendErr).slice(0, 300) }, 502, cors)
+    } finally {
+      try { await client.close() } catch (_) { /* ignore */ }
+    }
+
+    await admin.from("email_log").upsert({
+      kind: k,
+      dedupe_key: dedupeKey,
+      to_user_id: targetUserId,
+      to_email: toEmail,
+      subject,
+      status: "sent",
+      attempts,
+      last_error: null,
+      sent_at: new Date().toISOString(),
+    }, { onConflict: "dedupe_key" })
+
+    return json({ ok: true, kind: k, to: toEmail.replace(/^(.).*(@.*)$/, "$1***$2") }, 200, cors)
   } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } })
+    return json({ error: "服务异常", detail: String(err).slice(0, 300) }, 500, cors)
   }
 })

@@ -139,10 +139,32 @@ export function useTeams() {
     return editTeam(null, form)
   }
 
-  function updateJoinRequest(teamId: string, action: string, userId: string | null = null) {
-    return runTeamAction('update_game_jam_join_request', {
+  // 组队邮件通知：由服务端解析收件人，这里只声明"发生了什么事件"。
+  // 失败不阻塞主流程（RPC 已成功），但必须留痕，便于事后补发。
+  async function notifyTeamEmail(kind: 'join_request' | 'join_approved' | 'join_rejected',
+                                 teamId: string, userId?: string | null) {
+    try {
+      const { error: mailErr } = await supabase.functions.invoke('send_team_email', {
+        body: { kind, team_id: teamId, user_id: userId ?? undefined },
+      })
+      if (mailErr) console.warn('[notifyTeamEmail] 通知邮件未送达:', kind, mailErr)
+    } catch (e) {
+      console.warn('[notifyTeamEmail] 调用异常:', kind, e)
+    }
+  }
+
+  async function updateJoinRequest(teamId: string, action: string, userId: string | null = null) {
+    const ok = await runTeamAction('update_game_jam_join_request', {
       p_team_id: teamId, p_action: action, p_user_id: userId,
     })
+    if (ok) {
+      const kind = action === 'request' ? 'join_request'
+        : action === 'approve' ? 'join_approved'
+        : action === 'reject' ? 'join_rejected'
+        : null
+      if (kind) await notifyTeamEmail(kind, teamId, userId)
+    }
+    return ok
   }
 
   const joinTeam = (teamId: string) => updateJoinRequest(teamId, 'request')
