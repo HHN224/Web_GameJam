@@ -115,6 +115,9 @@ async function handle(action: 'approve' | 'reject', member: { id: string; name?:
             <div class="pending-panel__who">
               <p class="pending-panel__name">{{ m.name || '未命名选手' }}</p>
               <p class="pending-panel__role">{{ m.role || '未填写分工' }}</p>
+              <p v-if="myLedTeam?.pendingJoinNotes?.[m.id]" class="pending-panel__note">
+                {{ myLedTeam.pendingJoinNotes[m.id] }}
+              </p>
             </div>
             <div class="pending-panel__actions">
               <button
@@ -254,6 +257,19 @@ async function handle(action: 'approve' | 'reject', member: { id: string; name?:
   text-overflow: ellipsis;
 }
 .pending-panel__role { margin: 0.1rem 0 0; font-size: 0.7rem; color: #9a9a9a; }
+.pending-panel__note {
+  margin: 0.3rem 0 0;
+  padding-left: 0.45rem;
+  border-left: 2px solid rgba(233, 75, 126, 0.5);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  color: #cfcfcf;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .pending-panel__actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
 .pending-panel__btn {
   padding: 0.3rem 0.6rem;

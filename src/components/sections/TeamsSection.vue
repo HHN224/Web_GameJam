@@ -24,6 +24,7 @@ const status = ref('')
 const ready = ref(false)
 const createAfterAuth = ref(false)
 const pendingRegistration = ref<'create' | 'join' | null>(null)
+const joinMessage = ref('')
 let refreshTimer: number
 
 async function refresh() {
@@ -105,7 +106,8 @@ async function confirmTeamRegistration() {
   }
   if (pendingRegistration.value === 'create') {
     await saveTeam()
-  } else if (await joinTeam(activeId.value)) {
+  } else if (await joinTeam(activeId.value, joinMessage.value)) {
+    joinMessage.value = ''
     pendingRegistration.value = null
     status.value = '入队申请已发送，等待队长确认。'
   }
@@ -218,7 +220,14 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
             </p>
             <div v-if="registrationOpen" class="flex flex-wrap items-center gap-3">
               <button v-if="!isLoggedIn" @click="mode = null; promptAuth('login')" class="bg-btn-bg text-btn-text px-4 py-2">登录后申请加入</button>
-              <button v-else-if="!myTeamId && !hasRequest" :disabled="loading" @click="reviewTeamRules('join')" class="bg-btn-bg text-btn-text px-4 py-2">申请加入</button>
+              <div v-else-if="!myTeamId && !hasRequest" class="w-full">
+                <label class="block text-xs text-text-tertiary mb-1">给队长留言（选填，最多 300 字）</label>
+                <textarea v-model="joinMessage" rows="3" maxlength="300"
+                  placeholder="简单介绍一下自己：姓名/昵称、擅长的分工、想在这个队伍里做什么……"
+                  class="w-full px-3 py-2 bg-input-bg border border-input-border text-text-primary text-sm focus:border-accent focus:outline-none resize-none"></textarea>
+                <p class="mt-1 text-[11px] text-text-muted">队长只能看到你的昵称，留言能帮他判断你是谁。</p>
+                <button :disabled="loading" @click="reviewTeamRules('join')" class="mt-2 bg-btn-bg text-btn-text px-4 py-2">申请加入</button>
+              </div>
               <template v-else-if="!myTeamId && hasRequest">
                 <span class="text-sm text-accent">等待队长确认</span>
                 <button :disabled="loading" @click="complete(cancelJoin(activeId), '已撤回申请。')" class="border border-border px-4 py-2">撤回申请</button>
@@ -229,8 +238,14 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
 
             <div v-if="registrationOpen && isLeader && activeTeam.pendingUsers?.length" class="mt-5 border-t border-border pt-4">
               <h4 class="font-semibold mb-2">入队申请</h4>
-              <div v-for="applicant in activeTeam.pendingUsers" :key="applicant.id" class="flex flex-wrap justify-between gap-2 items-center py-2 text-sm">
-                <span>{{ applicant.name }}<span v-if="applicant.role" class="text-text-secondary"> · {{ applicant.role }}</span></span>
+              <div v-for="applicant in activeTeam.pendingUsers" :key="applicant.id" class="flex flex-wrap justify-between gap-2 items-start py-2 text-sm border-b border-border-subtle last:border-0">
+                <div class="min-w-0 flex-1">
+                  <span>{{ applicant.name }}<span v-if="applicant.role" class="text-text-secondary"> · {{ applicant.role }}</span></span>
+                  <p v-if="activeTeam.pendingJoinNotes?.[applicant.id]" class="mt-1 text-xs text-text-secondary whitespace-pre-line pl-2 border-l-2 border-accent/40">
+                    {{ activeTeam.pendingJoinNotes[applicant.id] }}
+                  </p>
+                  <p v-else class="mt-1 text-xs text-text-muted">（未留言）</p>
+                </div>
                 <div class="flex gap-3">
                   <button :disabled="loading" @click="complete(approveJoin(activeId, applicant.id), '已批准入队。')" class="text-accent underline">批准</button>
                   <button :disabled="loading" @click="complete(rejectJoin(activeId, applicant.id), '已拒绝申请。')" class="text-accent-red underline">拒绝</button>

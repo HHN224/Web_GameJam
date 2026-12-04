@@ -135,10 +135,13 @@ function compose(kind: Kind, d: Ctx): { subject: string; html: string; text: str
         "有新的入队申请",
         P(`你好，${B(d.leaderName)}。`) +
           P(`${B(d.applicantName)} 刚刚申请加入你的队伍 ${B(d.teamName)}。`) +
+          (d.message ? P(`申请人留言：<span style="color:#ffffff">${esc(d.message)}</span>`) : "") +
           P("请前往报名站查看对方资料，并决定通过或婉拒。"),
         { url: teamsUrl, label: "处理申请" },
       ),
-      text: `${d.applicantName} 申请加入队伍「${d.teamName}」。请前往 ${teamsUrl} 处理。`,
+      text: `${d.applicantName} 申请加入队伍「${d.teamName}」。`
+        + (d.message ? `留言：${d.message}。` : "")
+        + `请前往 ${teamsUrl} 处理。`,
     }
   }
   if (kind === "join_approved") {
@@ -411,7 +414,7 @@ Deno.serve(async (req) => {
 
       const { data: team, error: teamErr } = await admin
         .from("teams")
-        .select("id, name, leader_id, pending_joins")
+        .select("id, name, leader_id, pending_joins, pending_join_notes")
         .eq("id", teamId)
         .maybeSingle()
       if (teamErr) {
@@ -430,6 +433,9 @@ Deno.serve(async (req) => {
         if (team.pending_joins?.includes(user.id) !== true) {
           return json({ error: "没有待处理的入队申请" }, 409, cors)
         }
+        // 申请人随申请一起提交的留言（可选）
+        const notes = (team as { pending_join_notes?: Record<string, string> }).pending_join_notes
+        ctx.message = notes?.[user.id] ?? ""
         targetUserId = team.leader_id
       } else {
         // 通过/婉拒只有队长可发

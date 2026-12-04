@@ -19,6 +19,7 @@ export interface Team {
   members: User[]
   pendingJoins?: string[]
   pendingUsers?: User[]
+  pendingJoinNotes?: Record<string, string>
   createdAt: string
 }
 
@@ -76,6 +77,7 @@ function teamRowToTeam(row: Record<string, any>, allUsers: User[]): Team {
     members,
     pendingJoins: row.pending_joins ?? [],
     pendingUsers,
+    pendingJoinNotes: row.pending_join_notes ?? {},
     createdAt: row.created_at ?? '',
   }
 }
@@ -167,7 +169,15 @@ export function useTeams() {
     return ok
   }
 
-  const joinTeam = (teamId: string) => updateJoinRequest(teamId, 'request')
+  // 申请加入（可带留言）。走独立 RPC，避免与 update_game_jam_join_request 重载冲突。
+  async function joinTeam(teamId: string, message?: string) {
+    const ok = await runTeamAction('request_game_jam_team_join', {
+      p_team_id: teamId,
+      p_message: (message ?? '').trim() || null,
+    })
+    if (ok) await notifyTeamEmail('join_request', teamId, null)
+    return ok
+  }
   const cancelJoin = (teamId: string) => updateJoinRequest(teamId, 'cancel')
   const approveJoin = (teamId: string, userId: string) => updateJoinRequest(teamId, 'approve', userId)
   const rejectJoin = (teamId: string, userId: string) => updateJoinRequest(teamId, 'reject', userId)

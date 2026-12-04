@@ -754,9 +754,13 @@ async function saveProfile() {
                     <div v-for="pu in myTeam.pendingUsers" :key="pu.id" class="flex items-center justify-between gap-3 p-2 bg-bg-elevated border border-amber-600/20">
                       <div class="flex items-center gap-3">
                         <img :src="pu.avatar || `https://avatars.githubusercontent.com/${pu.githubId}`" class="w-8 h-8 rounded-full object-cover" />
-                        <div>
+                        <div class="min-w-0">
                           <p class="text-sm text-text-primary">{{ pu.name }}</p>
                           <p class="text-xs text-text-tertiary">{{ pu.role }}</p>
+                          <p v-if="myTeam.pendingJoinNotes?.[pu.id]"
+                             class="mt-1 text-xs text-text-secondary whitespace-pre-line max-w-[18rem]">
+                            {{ myTeam.pendingJoinNotes[pu.id] }}
+                          </p>
                         </div>
                       </div>
                       <div class="flex gap-2">
