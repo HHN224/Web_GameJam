@@ -120,11 +120,11 @@ supabase secrets set SITE_URL=https://your-hackathon.example.com
 ```sql
 update public.game_jam_schedule
    set theme = '<一句话主题>',
-       theme_published_at = '2026-12-06 10:00:00+08';
+       theme_published_at = '2026-12-06 10:20:00+08';
 ```
 
 - 网页：首页 `ThemeSection` 到点自动出现（未公布时不渲染，页面开着每 60 秒轮询一次）。
-- 邮件：Edge Function `announce_theme` 由 `game-jam-announce-theme.timer` 在 10:00 触发，
+- 邮件：Edge Function `announce_theme` 由 `game-jam-announce-theme.timer` 在 10:20 触发，
   只发给**已组队成员**（`team_id is not null`），逐人按 `email_log.dedupe_key = theme:<uid>`
   幂等去重；未组队的注册中多含测试邮箱，故排除。
 - 运维检查：`journalctl -u game-jam-announce-theme.service -n 20`，
