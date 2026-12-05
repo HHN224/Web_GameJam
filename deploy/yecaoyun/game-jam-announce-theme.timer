@@ -1,0 +1,10 @@
+[Unit]
+Description=Trigger Game Jam theme announcement at 2026-12-06 10:00 Asia/Shanghai
+
+[Timer]
+OnCalendar=2026-12-06 10:00:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -111,3 +111,21 @@ supabase secrets set SMTP_USER=hackathon@example.com
 supabase secrets set SMTP_PASS=your-smtp-password
 supabase secrets set SITE_URL=https://your-hackathon.example.com
 ```
+
+### 比赛主题公布（一次性）
+
+主题与公布时间存放在 `public.game_jam_schedule` 的 `theme` 与 `theme_published_at`，
+网页与邮件都以该时间为闸门，提前调用不会泄露也不会发送：
+
+```sql
+update public.game_jam_schedule
+   set theme = '<一句话主题>',
+       theme_published_at = '2026-12-06 10:00:00+08';
+```
+
+- 网页：首页 `ThemeSection` 到点自动出现（未公布时不渲染，页面开着每 60 秒轮询一次）。
+- 邮件：Edge Function `announce_theme` 由 `game-jam-announce-theme.timer` 在 10:00 触发，
+  只发给**已组队成员**（`team_id is not null`），逐人按 `email_log.dedupe_key = theme:<uid>`
+  幂等去重；未组队的注册中多含测试邮箱，故排除。
+- 运维检查：`journalctl -u game-jam-announce-theme.service -n 20`，
+  正常输出形如 `{"ok":true,"audience":"team-members","recipients":15,"sent":15,...}`。
