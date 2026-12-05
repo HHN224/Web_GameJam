@@ -3,6 +3,7 @@ import { useScrollReveal } from '../composables/useScrollReveal'
 import { useCardGlow } from '../composables/useCardGlow'
 import { useVideoAutoplay } from '../composables/useVideoAutoplay'
 import HeroSection from '../components/sections/HeroSection.vue'
+import ThemeSection from '../components/sections/ThemeSection.vue'
 import AboutSection from '../components/sections/AboutSection.vue'
 import TeamsSection from '../components/sections/TeamsSection.vue'
 import FaqSection from '../components/sections/FaqSection.vue'
@@ -27,6 +28,7 @@ const schedule = [
 <template>
   <main>
     <HeroSection />
+    <ThemeSection />
     <TeamsSection />
     <AboutSection />
     <section id="schedule" class="py-20 md:py-28 bg-bg-secondary">
