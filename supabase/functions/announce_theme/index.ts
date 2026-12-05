@@ -73,7 +73,7 @@ function encodeSubject(subject: string): string {
 const esc = (s: string) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
-function buildMessage(to: string, theme: string): string {
+export function buildMessage(to: string, theme: string): string {
   const boundary = `----theme-${crypto.randomUUID()}`
   const body = (s: string) => wrap76(toBase64(enc8.encode(s)))
   const html = `<div style="font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;max-width:560px;margin:0 auto;padding:40px 24px;background:#0a0a0a;color:#e5e5e5">
@@ -117,7 +117,7 @@ function buildMessage(to: string, theme: string): string {
   ].join(CRLF)
 }
 
-class SmtpSession {
+export class SmtpSession {
   #conn: Deno.TlsConn | Deno.Conn
   #rx = ""
   #dec = new TextDecoder()
@@ -172,7 +172,7 @@ class SmtpSession {
   }
 }
 
-Deno.serve(async (req) => {
+if (import.meta.main) Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok")
 
   if (!SERVICE_KEY) return json({ error: "服务端未配置 service key" }, 500)
