@@ -1,5 +1,6 @@
 // Edge Function: announce_theme
 // 比赛主题群发。由生产服务器的 systemd timer 在公布时刻触发。
+// 收件人范围：仅已组队成员（team_id is not null），未组队报名者多半是测试账号。
 //
 // 安全与幂等：
 //   · 以 game_jam_schedule.theme_published_at 作为时间闸门，未到点一律拒绝——
@@ -205,14 +206,19 @@ if (import.meta.main) Deno.serve(async (req) => {
   }
 
   // 2) 收件人
+  // 只发给已组队成员：未组队的注册里有大量测试/虚假邮箱（EVA 驾驶员之类），
+  // 已入队的人至少经过了组队流程，可信度高得多。
   const { data: people, error: peopleErr } = await admin
     .from("profiles")
-    .select("id, email, name")
+    .select("id, email, name, team_id")
     .not("email", "is", null)
     .neq("email", "")
+    .not("team_id", "is", null)
   if (peopleErr) return json({ error: "读取收件人失败", detail: peopleErr.message }, 500)
 
   const recipients = (people ?? []).filter((p) => {
+    // 双保险：即便查询条件失效，也绝不发给未组队或可疑域名
+    if (!p.team_id) return false
     const email = String(p.email ?? "").toLowerCase()
     if (!email.includes("@")) return false
     return !SKIP_DOMAINS.some((d) => email.endsWith(d))
@@ -272,6 +278,7 @@ if (import.meta.main) Deno.serve(async (req) => {
   return json({
     ok: failed === 0,
     theme,
+    audience: "team-members",
     recipients: recipients.length,
     sent,
     skipped,
