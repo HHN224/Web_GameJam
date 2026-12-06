@@ -10,6 +10,7 @@ export default {
     rules: '活动规则',
     projects: '作品展区',
     applyNow: '报名与组队',
+    backHome: '返回首页',
   },
   rules: {
     view: '查看活动规则',

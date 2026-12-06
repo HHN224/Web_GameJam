@@ -83,6 +83,11 @@ const navItems = computed(() => [
   })),
 ])
 
+// The three top-level content pages get an in-header "back home" control so
+// leaving them never requires a trip to the top-left corner.
+const pageRoutes = ['/vision', '/rules', '/projects']
+const isPageRoute = computed(() => pageRoutes.includes(route.path))
+
 function onScroll() {
   scrolled.value = window.scrollY > 50
 }
@@ -295,6 +300,16 @@ async function saveProfile() {
 
       <!-- Desktop Nav -->
       <nav class="hidden lg:flex items-center gap-1.5 xl:gap-3">
+        <span v-if="isPageRoute" class="nav-back-group">
+          <RouterLink to="/" @click="mobileOpen = false" class="nav-back">
+            <svg class="nav-back__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+            {{ t('nav.backHome') }}
+          </RouterLink>
+          <span class="nav-back__sep" aria-hidden="true"></span>
+        </span>
+
         <RouterLink v-for="item in navItems" :key="item.href" :to="item.href"
           @click="mobileOpen = false" class="site-link"
           :class="{ 'section-divider': item.href === '/vision' && route.path === '/' }"
@@ -378,6 +393,13 @@ async function saveProfile() {
       leave-to-class="opacity-0 -translate-y-4"
     >
       <div v-if="mobileOpen" class="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto bg-bg-primary border-t border-border px-6 py-4">
+        <RouterLink v-if="isPageRoute" to="/" @click="mobileOpen = false" class="mobile-back">
+          <svg class="mobile-back__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+          </svg>
+          {{ t('nav.backHome') }}
+        </RouterLink>
+
         <RouterLink v-for="item in navItems" :key="item.href" :to="item.href"
           @click="mobileOpen = false" class="site-link mobile-link"
           :class="{ 'section-divider': item.href === '/vision' && route.path === '/' }"
@@ -864,6 +886,72 @@ async function saveProfile() {
 <style scoped>
 .site-link { padding: .55rem .3rem; color: var(--color-text-secondary); font-size: .8rem; white-space: nowrap; transition: color .16s ease; }
 .site-link:hover, .site-link[aria-current] { color: var(--color-accent); }
+
+/* In-header exit for the content pages — a quiet link, no button chrome. */
+.nav-back-group {
+  display: inline-flex;
+  align-items: center;
+  animation: nav-back-in .28s ease-out both;
+}
+.nav-back {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .4rem .1rem;
+  color: var(--color-text-primary);
+  font-size: .76rem;
+  letter-spacing: .05em;
+  white-space: nowrap;
+  transition: color .2s ease;
+}
+.nav-back::after {
+  content: '';
+  position: absolute;
+  left: .1rem;
+  right: .1rem;
+  bottom: .2rem;
+  height: 1px;
+  background: currentColor;
+  opacity: .35;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .24s ease;
+}
+.nav-back:hover, .nav-back:focus-visible { color: var(--color-accent); }
+.nav-back:hover::after, .nav-back:focus-visible::after { transform: scaleX(1); }
+.nav-back__icon {
+  width: .9rem;
+  height: .9rem;
+  transition: transform .24s ease;
+}
+.nav-back:hover .nav-back__icon, .nav-back:focus-visible .nav-back__icon { transform: translateX(-2px); }
+.nav-back__sep { width: 1px; height: .95rem; margin-inline: .55rem; background: var(--color-border); }
+
+@keyframes nav-back-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.mobile-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin-bottom: .4rem;
+  padding: .5rem .1rem;
+  color: var(--color-text-primary);
+  font-size: .9rem;
+  transition: color .2s ease;
+}
+.mobile-back:hover, .mobile-back:focus-visible { color: var(--color-accent); }
+.mobile-back__icon { width: .95rem; height: .95rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-back-group { animation: none; }
+  .nav-back,
+  .nav-back__icon,
+  .nav-back::after { transition: none; }
+}
 .section-divider { margin-inline-start: .35rem; padding-inline-start: .85rem; border-inline-start: 1px solid var(--color-border); }
 .mobile-link { display: block; padding: .65rem 0; }
 .mobile-link.section-divider { margin: .35rem 0 0; border: 0; border-top: 1px solid var(--color-border); }

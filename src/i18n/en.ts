@@ -10,6 +10,7 @@ export default {
     rules: 'Event Rules',
     projects: 'Game Showcase',
     applyNow: 'Register and Find a Team',
+    backHome: 'Back to home',
   },
   rules: {
     view: 'Read the Event Rules',
