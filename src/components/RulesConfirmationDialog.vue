@@ -4,7 +4,7 @@ import GameJamRulesArticles from './GameJamRulesArticles.vue'
 import { useI18n } from '../composables/useI18n'
 import { rulesTitle } from '../content/gameJamRules'
 
-defineProps<{ busy: boolean; blocked?: string; error?: string }>()
+defineProps<{ busy: boolean; confirmLabel?: string; blocked?: string; error?: string }>()
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
 const { t } = useI18n()
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -46,7 +46,7 @@ onBeforeUnmount(() => dialog.value?.close())
             class="min-h-12 w-full bg-btn-bg px-4 py-3 font-semibold text-btn-text hover:bg-btn-hover disabled:opacity-50"
             @click="emit('confirm')"
           >
-            {{ t(busy ? 'rules.submitting' : 'rules.confirm') }}
+            {{ busy ? t('rules.submitting') : confirmLabel || t('rules.confirm') }}
           </button>
         </div>
       </div>

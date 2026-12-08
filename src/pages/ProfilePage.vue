@@ -16,7 +16,7 @@ function getGitHubAvatar(githubId?: string): string {
 }
 
 onMounted(async () => {
-  const { data } = await supabase.from('profiles').select('*').eq('id', userId).single()
+  const { data } = await supabase.from('profiles').select('id,name,email,github_id,role,avatar,themes,preferred_model,bio,discord,twitter,telegram,linkedin,website,team_id,looking_for_team,password_changed,confirmed_attendance,checked_in,approved,created_at').eq('id', userId).single()
   profile.value = data
   loading.value = false
 

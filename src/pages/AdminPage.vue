@@ -19,9 +19,25 @@ const adminError = ref('')
 const profiles = ref<any[]>([])
 const teams = ref<any[]>([])
 const loading = ref(false)
-const tab = ref<'users' | 'teams' | 'archivedWorks'>('users')
+const tab = ref<'users' | 'teams' | 'links' | 'archivedWorks'>('users')
 const search = ref('')
 
+const linkApprovals = ref<{ id: string; title: string; download_url: string }[]>([])
+async function openLinkApprovals() {
+  const { data, error } = await supabase.rpc('admin_game_jam_downloads')
+  if (error) { alert('读取下载链接失败'); return }
+  linkApprovals.value = data
+  tab.value = 'links'
+}
+async function approveLink(work: typeof linkApprovals.value[number]) {
+  const url = window.prompt('输入审核通过的新下载链接', work.download_url)?.trim()
+  if (!url || url === work.download_url) return
+  const { error } = await supabase.rpc('approve_game_jam_download', {
+    p_project_id: work.id, p_download_url: url, p_expected_url: work.download_url,
+  })
+  if (error) alert('更新失败：' + error.message)
+  await openLinkApprovals()
+}
 const hoveredDay = ref(-1)
 
 // Edit modal
@@ -76,7 +92,7 @@ async function reactivateAnnouncement(id: string) {
 async function loadData() {
   loading.value = true
   const [{ data: p }, { data: t }] = await Promise.all([
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+    supabase.rpc('admin_registration_list'),
     supabase.from('teams').select('*').order('created_at', { ascending: false }),
   ])
   profiles.value = p || []
@@ -363,8 +379,8 @@ watch(() => user.value?.id, async (id, _, onCleanup) => {
       <!-- Stats Row 1: Key Numbers -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
         <div class="bg-gray-900 border border-gray-800 p-4">
-          <p class="text-3xl font-bold text-white">{{ totalUsers }}</p>
-          <p class="text-xs text-gray-500 uppercase">报名时间</p>
+          <p class="text-3xl font-bold text-white">{{ totalUsers }} 人</p>
+          <p class="text-xs text-gray-500 uppercase">报名人数</p>
           <p class="text-[10px] text-gray-600 mt-1">+{{ recentSignups }} in last 24h</p>
         </div>
         <div class="bg-gray-900 border border-gray-800 p-4">
@@ -518,12 +534,20 @@ watch(() => user.value?.id, async (id, _, onCleanup) => {
           :class="tab === 'teams' ? 'text-white border-amber-500' : 'text-gray-500 border-transparent hover:text-gray-300'">
           队伍（{{ totalTeams }}）
         </button>
+        <button class="px-6 py-3" @click="openLinkApprovals">下载链接审批</button>
         <button @click="tab = 'archivedWorks'" class="px-6 py-3 text-sm font-semibold border-b-2 -mb-px transition-colors"
           :class="tab === 'archivedWorks' ? 'text-white border-amber-500' : 'text-gray-500 border-transparent hover:text-gray-300'">
           已下架作品
         </button>
       </div>
 
+      <section v-if="tab === 'links'">
+        <p v-if="!linkApprovals.length">暂无已发布作品。</p>
+        <div v-for="work in linkApprovals" :key="work.id" class="p-3 border-b border-gray-800">
+          <strong>{{ work.title }}</strong><p class="break-all">{{ work.download_url }}</p>
+          <button class="underline" @click="approveLink(work)">批准并更新链接</button>
+        </div>
+      </section>
       <!-- Users tab -->
       <div v-if="tab === 'users'">
         <input v-model="search" type="text" placeholder="Search by name or email..."

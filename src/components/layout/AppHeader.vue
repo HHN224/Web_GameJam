@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
-import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
+import { nextTick, ref, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from '../../composables/useI18n'
 import { useAuth } from '../../composables/useAuth'
 import { useTheme } from '../../composables/useTheme'
@@ -10,7 +10,6 @@ import { assetUrl } from '../../composables/api'
 import RulesConfirmationDialog from '../RulesConfirmationDialog.vue'
 import { homeSections, activeSection } from '../../composables/homeNavigation'
 import QRCode from 'qrcode'
-import { supabase } from '../../lib/supabase'
 
 const { t, locale } = useI18n()
 const { user, isLoggedIn, login, register, logout, updateProfile, changePassword, error: authError, showAuthModal, authModalTab, showChangePasswordModal } = useAuth()
@@ -178,9 +177,18 @@ async function confirmRegistration() {
   }
 }
 
-function handleLogout() {
-  logout()
-  mobileOpen.value = false
+const loggingOut = ref(false)
+async function handleLogout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    if (!await logout()) throw new Error()
+    mobileOpen.value = showUserDropdown.value = showProfileModal.value = false
+  } catch {
+    window.alert('退出失败，请检查网络后重试。')
+  } finally {
+    loggingOut.value = false
+  }
 }
 
 const inputClass = 'w-full px-4 py-2.5  bg-input-bg border border-input-border text-text-primary placeholder-input-placeholder focus:border-accent/50 focus:outline-none transition-colors text-sm'
@@ -189,14 +197,16 @@ const inputClass = 'w-full px-4 py-2.5  bg-input-bg border border-input-border t
 const showUserDropdown = ref(false)
 
 // Profile edit modal
+const profileDialog = ref<HTMLDialogElement>()
+const accountButton = ref<HTMLButtonElement>()
+const mobileMenuButton = ref<HTMLButtonElement>()
+let returnFocus: HTMLButtonElement | undefined
 const showProfileModal = ref(false)
 const profileEditing = ref(false)
 const profileName = ref('')
 const profileGithubId = ref('')
 const profileRole = ref('')
 const profileBio = ref('')
-const profileThemes = ref<string[]>([])
-const profilePreferredModel = ref('')
 const profileDiscord = ref('')
 const profileTwitter = ref('')
 const profileTelegram = ref('')
@@ -206,18 +216,6 @@ const profileLookingForTeam = ref(false)
 const profileRSVP = ref<string | null>(null)
 const profileLoading = ref(false)
 
-const trackOptions = [
-  { id: 'agents-meet-apps', label: 'Agents Meet Apps' },
-  { id: 'claws-octos', label: 'Claws & Octos' },
-  { id: 'hai', label: 'Human-Agent Interaction' },
-  { id: 'education', label: 'Education' },
-  { id: 'content-remix', label: 'Content Remixing' },
-  { id: 'productivity', label: 'Productivity' },
-  { id: 'agents-voices', label: 'Agents with Voices' },
-]
-
-const modelChoices = ['MiniMax', 'Kimi', 'GLM']
-
 const showMyTeamModal = ref(false)
 
 function goToMyTeam() {
@@ -225,23 +223,14 @@ function goToMyTeam() {
 }
 
 const profileQr = ref('')
-const myRedeemCode = ref<any>(null)
-
-async function loadMyCode() {
-  if (!user.value) { myRedeemCode.value = null; return }
-  const { data } = await supabase.from('redeem_codes').select('code, model').eq('assigned_to', user.value.id).eq('status', 'assigned').single()
-  myRedeemCode.value = data || null
-}
-
 async function openProfileModal() {
+  returnFocus = mobileOpen.value ? mobileMenuButton.value : accountButton.value
   showUserDropdown.value = false
   if (user.value) {
     profileName.value = user.value.name
     profileGithubId.value = user.value.githubId
     profileRole.value = user.value.role
     profileBio.value = user.value.bio || ''
-    profileThemes.value = [...(user.value.themes || [])]
-    profilePreferredModel.value = user.value.preferredModel || ''
     profileDiscord.value = user.value.discord || ''
     profileTwitter.value = user.value.twitter || ''
     profileTelegram.value = user.value.telegram || ''
@@ -256,13 +245,9 @@ async function openProfileModal() {
   }
   profileEditing.value = false
   showProfileModal.value = true
-  loadMyCode()
-}
+  await nextTick()
+  profileDialog.value?.showModal()
 
-function toggleProfileTheme(id: string) {
-  const idx = profileThemes.value.indexOf(id)
-  if (idx >= 0) profileThemes.value.splice(idx, 1)
-  else profileThemes.value.push(id)
 }
 
 async function saveProfile() {
@@ -272,8 +257,6 @@ async function saveProfile() {
     githubId: profileGithubId.value,
     role: profileRole.value,
     bio: profileBio.value,
-    themes: profileThemes.value,
-    preferredModel: profilePreferredModel.value,
     discord: profileDiscord.value,
     twitter: profileTwitter.value,
     telegram: profileTelegram.value,
@@ -330,7 +313,7 @@ async function saveProfile() {
         <!-- User area -->
         <template v-if="isLoggedIn && user">
           <div class="relative">
-            <button @click="showUserDropdown = !showUserDropdown" class="relative flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary transition-colors">
+            <button ref="accountButton" @click="showUserDropdown = !showUserDropdown" class="relative flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary transition-colors">
               <span class="relative">
                 <img :src="assetUrl(user.avatar) || (user.githubId ? `https://avatars.githubusercontent.com/${user.githubId.replace('@', '')}` : '/default-avatar.svg')" class="w-7 h-7 rounded-full object-cover border border-border" />
                 <span v-if="pendingCount > 0" class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-accent-red text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none border-2 border-bg-primary">{{ pendingCount }}</span>
@@ -353,8 +336,8 @@ async function saveProfile() {
                   <span>{{ locale === 'zh' ? '我的队伍' : 'My Team' }}</span>
                   <span v-if="pendingCount > 0" class="text-xs bg-accent-red text-white rounded-full px-1.5 py-0.5 leading-none">{{ pendingCount }}</span>
                 </button>
-                <button @click="handleLogout(); showUserDropdown = false" class="w-full text-left px-4 py-2 text-sm text-text-tertiary hover:text-text-primary hover:bg-bg-elevated transition-colors">
-                  {{ locale === 'zh' ? '退出登录' : 'Logout' }}
+                <button :disabled="loggingOut" @click="handleLogout" class="w-full text-left px-4 py-2 text-sm text-text-tertiary hover:text-text-primary hover:bg-bg-elevated transition-colors">
+                  {{ loggingOut ? '正在退出…' : locale === 'zh' ? '退出登录' : 'Logout' }}
                 </button>
               </div>
             </Transition>
@@ -371,7 +354,7 @@ async function saveProfile() {
 
       <!-- Mobile Toggle -->
       <button
-        @click="mobileOpen = !mobileOpen"
+        ref="mobileMenuButton" @click="mobileOpen = !mobileOpen"
         :aria-expanded="mobileOpen"
         :aria-label="locale === 'zh' ? '网站导航' : 'Site navigation'"
         class="lg:hidden text-text-secondary"
@@ -416,8 +399,8 @@ async function saveProfile() {
           <button @click="openProfileModal(); mobileOpen = false" class="block py-3 text-text-tertiary hover:text-text-primary transition-colors text-sm">
             {{ locale === 'zh' ? '个人资料' : 'My Profile' }}
           </button>
-          <button @click="handleLogout" class="block py-3 text-text-tertiary hover:text-text-primary transition-colors text-sm">
-            {{ locale === 'zh' ? '退出登录' : 'Logout' }}
+          <button :disabled="loggingOut" @click="handleLogout" class="block py-3 text-text-tertiary hover:text-text-primary transition-colors text-sm">
+            {{ loggingOut ? '正在退出…' : locale === 'zh' ? '退出登录' : 'Logout' }}
           </button>
         </template>
         <RouterLink to="/#teams" @click="mobileOpen = false" class="mt-4 block text-center px-5 py-3 bg-btn-bg text-btn-text text-xs font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors">
@@ -541,17 +524,17 @@ async function saveProfile() {
   <!-- Profile Edit Modal -->
   <Teleport to="body">
     <Transition enter-active-class="transition-opacity duration-200" enter-from-class="opacity-0" enter-to-class="opacity-100" leave-active-class="transition-opacity duration-150" leave-from-class="opacity-100" leave-to-class="opacity-0">
-      <div v-if="showProfileModal" class="fixed inset-0 z-[100] flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" @click="showProfileModal = false"></div>
-
-        <div class="relative w-full max-w-md glass-card p-8 max-h-[90vh] overflow-y-auto border-accent-blue/20">
-          <button @click="showProfileModal = false" class="absolute top-4 right-4 text-text-secondary hover:text-text-primary">
+      <dialog v-if="showProfileModal" ref="profileDialog" aria-labelledby="profile-heading"
+        class="m-auto w-full max-w-md glass-card p-8 max-h-[90vh] overflow-y-auto backdrop:bg-black/70"
+        @close="showProfileModal = false; returnFocus?.focus()">
+        <div>
+          <button autofocus aria-label="关闭个人资料" @click="profileDialog?.close()" class="absolute top-4 right-4 text-text-secondary hover:text-text-primary">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
 
-          <h3 class="text-lg font-bold text-text-primary mb-1">{{ profileEditing ? 'Edit Profile' : 'My Profile' }}</h3>
-          <button v-if="!profileEditing" @click="profileEditing = true" class="mb-4 px-4 py-1.5 text-xs border border-accent text-accent hover:bg-accent hover:text-black transition-colors uppercase tracking-widest">Edit Profile</button>
-          <button v-else @click="profileEditing = false" class="mb-4 px-4 py-1.5 text-xs border border-border text-text-muted hover:text-text-primary hover:border-text-secondary transition-colors uppercase tracking-widest">Cancel</button>
+          <h3 id="profile-heading" class="text-lg font-bold text-text-primary mb-1">{{ profileEditing ? '编辑个人资料' : '个人资料' }}</h3>
+          <button v-if="!profileEditing" @click="profileEditing = true" class="mb-4 px-4 py-1.5 text-xs border border-accent text-accent hover:bg-accent hover:text-black transition-colors uppercase tracking-widest">{{ locale === 'zh' ? '编辑资料' : 'Edit profile' }}</button>
+          <button v-else @click="profileEditing = false" class="mb-4 px-4 py-1.5 text-xs border border-border text-text-muted hover:text-text-primary hover:border-text-secondary transition-colors uppercase tracking-widest">{{ locale === 'zh' ? '取消' : 'Cancel' }}</button>
 
           <!-- View Mode -->
           <div v-if="!profileEditing && user" class="space-y-4">
@@ -563,10 +546,6 @@ async function saveProfile() {
               </div>
             </div>
             <p v-if="user.bio" class="text-sm text-text-secondary whitespace-pre-line">{{ user.bio }}</p>
-            <div v-if="user.themes?.length" class="flex flex-wrap gap-1.5">
-              <span v-for="t in user.themes" :key="t" class="text-[10px] px-2 py-0.5 bg-accent/10 text-accent rounded">{{ t }}</span>
-            </div>
-            <div v-if="user.preferredModel" class="text-xs text-text-muted">Model: <span class="text-text-secondary">{{ user.preferredModel }}</span></div>
             <div class="pt-3 border-t border-border-subtle space-y-1.5">
               <p v-if="user.githubId" class="text-sm text-text-secondary flex items-center gap-2"><svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg> {{ user.githubId }}</p>
               <p v-if="user.discord" class="text-sm text-text-secondary flex items-center gap-2"><svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419s.956-2.419 2.157-2.419 2.176 1.096 2.157 2.42c0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419s.955-2.419 2.157-2.419 2.176 1.096 2.157 2.42c0 1.333-.946 2.418-2.157 2.418z"/></svg> {{ user.discord }}</p>
@@ -578,37 +557,17 @@ async function saveProfile() {
             </div>
             <div class="pt-3 border-t border-border-subtle">
               <div class="flex items-center gap-2 text-xs text-text-muted">
-                <span>RSVP:</span>
-                <span v-if="user.confirmedAttendance === 'yes'" class="text-emerald-400 font-bold">Yes</span>
-                <span v-else-if="user.confirmedAttendance === 'no'" class="text-red-400 font-bold">No</span>
-                <span v-else class="text-amber-400">Not yet</span>
+                <span>{{ locale === 'zh' ? '出席意向' : 'RSVP' }}</span>
+                <span v-if="user.confirmedAttendance === 'yes'" class="text-emerald-400 font-bold">{{ locale === 'zh' ? '出席' : 'Yes' }}</span>
+                <span v-else-if="user.confirmedAttendance === 'no'" class="text-red-400 font-bold">{{ locale === 'zh' ? '缺席' : 'No' }}</span>
+                <span v-else class="text-amber-400">{{ locale === 'zh' ? '待确认' : 'Pending' }}</span>
               </div>
               <div v-if="user.lookingForTeam && !user.teamId" class="text-xs text-emerald-400 mt-1">{{ locale === 'zh' ? '我正在寻找队伍' : 'Looking for a team' }}</div>
             </div>
-            <!-- API Credits (checked-in users with team only) -->
-            <div v-if="user && user.checkedIn && user.teamId" class="pt-3 border-t border-border-subtle">
-              <p class="text-xs text-text-muted uppercase tracking-wider mb-2">API Credits</p>
-              <template v-if="myRedeemCode">
-                <p class="text-sm text-text-secondary mb-1">Your <strong class="text-text-primary">{{ myRedeemCode.model }}</strong> redemption code:</p>
-                <code class="block px-3 py-2 bg-bg-secondary border border-accent/30 text-accent font-mono text-sm select-all mb-2">{{ myRedeemCode.code }}</code>
-                <a v-if="myRedeemCode.model === 'MiniMax'" href="https://platform.minimax.io/docs/guides/pricing-token-plan" target="_blank" class="text-xs text-accent hover:underline">→ Redeem on MiniMax Platform</a>
-                <a v-else-if="myRedeemCode.model === 'Kimi'" href="https://platform.kimi.ai/docs/api/overview" target="_blank" class="text-xs text-accent hover:underline">→ Redeem on Kimi Platform</a>
-              </template>
-              <template v-else-if="myTeam && ['GLM','DeepSeek'].includes(myTeam.model || '')">
-                <p class="text-sm text-text-secondary mb-2">Register on RouteTokens to get your API credits:</p>
-                <a href="https://portal.routetokens.com/" target="_blank" class="block px-3 py-2 bg-bg-secondary border border-accent/30 text-accent text-sm hover:bg-accent/5 transition-colors mb-1">→ portal.routetokens.com</a>
-                <p class="text-[11px] text-amber-400 mb-1">用你在我们网站注册的邮箱注册，否则可能在获取 token 的时候遇到问题</p>
-                <a href="https://docs.routetokens.com/" target="_blank" class="text-[10px] text-text-muted hover:text-text-secondary">Documentation →</a>
-              </template>
-              <template v-else>
-                <p class="text-xs text-text-muted">Please contact staff on-site to get your API credits.</p>
-              </template>
-            </div>
-
             <div v-if="user && profileQr" class="flex flex-col items-center pt-4 mt-2 border-t border-border">
-              <p class="text-xs text-text-muted uppercase tracking-wider mb-2">Your Identity QR Code</p>
+              <p class="text-xs text-text-muted uppercase tracking-wider mb-2">签到二维码</p>
               <img :src="profileQr" class="w-28 h-28" />
-              <p class="text-[10px] text-text-muted mt-1">Show this at entrance for check-in</p>
+              <p class="text-[10px] text-text-muted mt-1">入场时出示此码签到</p>
             </div>
           </div>
 
@@ -626,49 +585,19 @@ async function saveProfile() {
             <div>
               <label class="block text-sm text-text-secondary mb-1">{{ locale === 'zh' ? '分工' : 'Role' }}</label>
               <select v-model="profileRole" :class="[inputClass, 'appearance-none']">
-                <option value="">Select role</option>
+                <option value="">选择分工</option>
                 <option v-for="r in roleOptions" :key="r" :value="r">{{ r }}</option>
               </select>
             </div>
             <div>
-              <label class="block text-sm text-text-secondary mb-1">Bio</label>
-              <textarea v-model="profileBio" rows="3" :class="inputClass" placeholder="Tell others about yourself..."></textarea>
-            </div>
-            <div>
-              <label class="block text-sm text-text-secondary mb-2">Interested Themes</label>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="track in trackOptions"
-                  :key="track.id"
-                  type="button"
-                  @click="toggleProfileTheme(track.id)"
-                  class="px-3 py-1.5 text-xs rounded-full border transition-colors"
-                  :class="profileThemes.includes(track.id) ? 'bg-btn-bg text-btn-text border-btn-bg' : 'border-border text-text-secondary hover:border-border-strong'"
-                >
-                  {{ track.label }}
-                </button>
-              </div>
-            </div>
-            <div>
-              <label class="block text-sm text-text-secondary mb-2">Preferred Model</label>
-              <div class="flex gap-3">
-                <button
-                  v-for="m in modelChoices"
-                  :key="m"
-                  type="button"
-                  @click="profilePreferredModel = profilePreferredModel === m ? '' : m"
-                  class="px-3 py-1.5 text-xs rounded-full border transition-colors"
-                  :class="profilePreferredModel === m ? 'bg-btn-bg text-btn-text border-btn-bg' : 'border-border text-text-secondary hover:border-border-strong'"
-                >
-                  {{ m }}
-                </button>
-              </div>
+              <label class="block text-sm text-text-secondary mb-1">{{ locale === 'zh' ? '个人简介' : 'Bio' }}</label>
+              <textarea v-model="profileBio" rows="3" :class="inputClass" placeholder="介绍一下自己…"></textarea>
             </div>
             <!-- Social links with stronger guidance -->
             <div class="bg-accent/5 border border-accent/20 rounded-lg p-4">
               <div class="flex items-center gap-2 mb-2">
                 <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                <span class="text-sm font-medium text-text-primary">Social links</span>
+                <span class="text-sm font-medium text-text-primary">{{ locale === 'zh' ? '社交链接' : 'Social links' }}</span>
               </div>
               <div class="space-y-3">
                 <div class="grid grid-cols-2 gap-3">
@@ -714,11 +643,11 @@ async function saveProfile() {
             </div>
             <label class="flex items-center gap-3 cursor-pointer">
               <div class="relative">
-                <input type="checkbox" v-model="profileLookingForTeam" class="sr-only peer" />
+                <input type="checkbox" :disabled="!!user?.teamId" v-model="profileLookingForTeam" class="sr-only peer" />
                 <div class="w-9 h-5 bg-border rounded-full peer-checked:bg-emerald-500 transition-colors"></div>
                 <div class="absolute left-0.5 top-0.5 w-4 h-4 bg-bg-card rounded-full shadow transition-transform peer-checked:translate-x-4"></div>
               </div>
-              <span class="text-sm text-text-secondary">{{ locale === 'zh' ? '我正在寻找队伍' : 'Looking for a team' }}</span>
+              <span class="text-sm text-text-secondary">{{ user?.teamId ? '已加入队伍' : locale === 'zh' ? '我正在寻找队伍' : 'Looking for a team' }}</span>
             </label>
             <div class="pt-2">
               <p class="text-xs text-text-muted uppercase tracking-wider mb-2">{{ locale === 'zh' ? '出席意向' : 'Attendance' }}</p>
@@ -726,21 +655,21 @@ async function saveProfile() {
                 <button type="button" @click="profileRSVP = 'yes'"
                   class="flex-1 py-2 text-xs font-bold uppercase tracking-widest border transition-colors"
                   :class="profileRSVP === 'yes' ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-border text-text-muted hover:border-emerald-500'">
-                  Yes, I'll be there
+                  会出席
                 </button>
                 <button type="button" @click="profileRSVP = 'no'"
                   class="flex-1 py-2 text-xs font-bold uppercase tracking-widest border transition-colors"
                   :class="profileRSVP === 'no' ? 'bg-red-600 border-red-600 text-white' : 'border-border text-text-muted hover:border-red-500'">
-                  Can't make it
+                  无法出席
                 </button>
               </div>
             </div>
             <button type="submit" :disabled="profileLoading" class="w-full py-3 bg-btn-bg text-btn-text text-sm font-semibold tracking-widest uppercase hover:bg-btn-hover transition-colors disabled:opacity-50">
-              {{ profileLoading ? 'Saving...' : 'Save Profile' }}
+              {{ profileLoading ? '保存中…' : '保存资料' }}
             </button>
           </form>
         </div>
-      </div>
+      </dialog>
     </Transition>
 
     <!-- My Team Modal -->
@@ -831,7 +760,7 @@ async function saveProfile() {
                           <p class="text-xs text-amber-500">Pending Approval</p>
                         </div>
                       </div>
-                      <button @click="handleCancelJoin(t.id)" class="text-xs text-text-tertiary hover:text-accent-red transition-colors">Cancel</button>
+                      <button @click="handleCancelJoin(t.id)" class="text-xs text-text-tertiary hover:text-accent-red transition-colors">{{ locale === 'zh' ? '取消' : 'Cancel' }}</button>
                     </div>
                   </div>
                 </div>

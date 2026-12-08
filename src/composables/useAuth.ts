@@ -47,7 +47,8 @@ const AUTH_KEY: InjectionKey<{
   isLoggedIn: Ref<boolean>
   register: (data: RegisterData) => Promise<boolean>
   login: (email: string, password: string) => Promise<boolean>
-  logout: () => void
+  authReady: Ref<boolean>
+  logout: () => Promise<boolean>
   updateProfile: (data: Partial<User>) => Promise<boolean>
   changePassword: (newPassword: string) => Promise<boolean>
   fetchMe: () => Promise<void>
@@ -97,14 +98,20 @@ function profileRowToUser(row: Record<string, any>, email?: string): User {
 }
 
 export function provideAuth() {
+  const authReady = ref(false)
+  let generation = 0
   async function fetchMe() {
+    const current = ++generation
     const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
+    if (current !== generation) return
+    if (!session) { authReady.value = true; return }
     const { data: profile } = await supabase
       .from('profiles')
-      .select('*')
+      .select('id,name,email,github_id,role,avatar,themes,preferred_model,bio,discord,twitter,telegram,linkedin,website,team_id,looking_for_team,password_changed,confirmed_attendance,checked_in,approved,created_at')
       .eq('id', session.user.id)
       .single()
+    if (current !== generation) return
+    authReady.value = true
     if (profile) {
       user.value = profileRowToUser(profile, session.user.email)
     } else {
@@ -165,7 +172,7 @@ export function provideAuth() {
   async function login(email: string, password: string): Promise<boolean> {
     error.value = ''
     const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
-    if (signInError) { error.value = signInError.message; return false }
+    if (signInError) { error.value = signInError.code === 'invalid_credentials' ? '邮箱或密码错误，请重新输入。' : '登录失败，请稍后重试。'; return false }
     await fetchMe()
     if (user.value && !user.value.passwordChanged) {
       showChangePasswordModal.value = true
@@ -186,9 +193,12 @@ export function provideAuth() {
   }
 
   async function logout() {
-    await supabase.auth.signOut()
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+    if (signOutError) return false
+    ++generation
     user.value = null
     isLoggedIn.value = false
+    return true
   }
 
   async function updateProfile(data: Partial<User>): Promise<boolean> {
@@ -218,6 +228,9 @@ export function provideAuth() {
   let authDebounce: ReturnType<typeof setTimeout> | null = null
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
+      ++generation
+      authReady.value = true
+      if (authDebounce) clearTimeout(authDebounce)
       user.value = null
       isLoggedIn.value = false
       return
@@ -237,7 +250,7 @@ export function provideAuth() {
 
   onMounted(() => fetchMe())
 
-  const ctx = { user, isLoggedIn, register, login, logout, updateProfile, changePassword, fetchMe, error, showAuthModal, authModalTab, showChangePasswordModal, promptAuth }
+  const ctx = { authReady, user, isLoggedIn, register, login, logout, updateProfile, changePassword, fetchMe, error, showAuthModal, authModalTab, showChangePasswordModal, promptAuth }
   provide(AUTH_KEY, ctx)
   return ctx
 }

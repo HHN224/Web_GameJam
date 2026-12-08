@@ -443,22 +443,19 @@ Deno.serve(async (req) => {
         const applicantId = body.user_id
         if (!applicantId) return json({ error: "缺少 user_id" }, 400, cors)
 
-        // 校验库内状态与事件一致，避免重复或矛盾通知
-        const { data: applicant } = await admin
-          .from("profiles")
-          .select("id, name, team_id")
-          .eq("id", applicantId)
-          .maybeSingle()
-        if (!applicant) return json({ error: "申请人不存在" }, 404, cors)
-        if (k === "join_approved" && applicant.team_id !== team.id) {
-          return json({ error: "该成员尚未加入队伍" }, 409, cors)
+        const { data: decision, error: decisionError } = await admin.from("team_notices")
+          .select("id,user_id,result").eq("team_id", teamId).eq("user_id", applicantId)
+          .in("result", ["approved", "rejected"])
+          .order("created_at", { ascending: false }).limit(1).maybeSingle()
+        if (decisionError) return json({ error: "无法确认申请决定" }, 500, cors)
+        if (!decision || k !== "join_" + decision.result) {
+          return json({ error: "没有对应的入队决定" }, 409, cors)
         }
-        if (k === "join_rejected" && applicant.team_id === team.id) {
-          return json({ error: "该成员已在队伍中" }, 409, cors)
-        }
-        targetUserId = applicantId
-        ctx.applicantName = applicant.name ?? "队友"
-        dedupeKey = `${k}:${teamId}:${applicantId}`
+        targetUserId = decision.user_id
+        const { data: applicant } = await admin.from("profiles")
+          .select("name").eq("id", decision.user_id).maybeSingle()
+        ctx.applicantName = applicant?.name ?? "队友"
+        dedupeKey = `decision:${decision.id}`
       }
 
       if (!ctx.applicantName || k === "join_request") {
@@ -498,6 +495,14 @@ Deno.serve(async (req) => {
     }
 
     const { subject, html, text } = compose(k, ctx)
+
+    const claim = existing
+      ? await admin.from("email_log").update({ status: "pending", attempts })
+          .eq("id", existing.id).eq("status", "failed").eq("attempts", attempts - 1).select("id").maybeSingle()
+      : await admin.from("email_log").insert({ kind: k, dedupe_key: dedupeKey, to_user_id: targetUserId,
+          to_email: toEmail, subject, status: "pending", attempts }).select("id").single()
+    if (claim.error && claim.error.code !== "23505") return json({ error: "无法登记通知" }, 500, cors)
+    if (!claim.data) return json({ ok: true, deduped: true }, 200, cors)
 
     // ---- 发送 ----
     try {

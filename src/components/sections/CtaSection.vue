@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { registrationDeadline } from '../../composables/useGameJam'
 import { useI18n } from '../../composables/useI18n'
 
 const { t } = useI18n()
@@ -16,7 +17,7 @@ const { t } = useI18n()
         {{ t('cta.tagline') }}
       </p>
       <p class="text-text-secondary text-sm mb-10">
-        {{ t('cta.location') }}
+        报名截止 {{ registrationDeadline }} · 北京时间
       </p>
       <RouterLink to="/#teams"
         class="inline-block px-10 py-4 text-white text-sm font-semibold tracking-widest uppercase transition-all duration-300 hover:shadow-lg hover:shadow-blue-500/20 hover:-translate-y-0.5"

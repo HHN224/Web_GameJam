@@ -53,7 +53,7 @@ const loadFailed = ref(false)
 const selectedImage = ref(0)
 const pending = ref<string>()
 const notice = ref<{ project: string; message: 'receipt' | 'already' | 'unavailable' | 'voteError' | 'closed' | 'scheduled' | 'own_work' | 'quota_used' }>()
-const pendingBallots = new Map<string, string>()
+
 let timer: ReturnType<typeof setTimeout> | undefined
 let request = 0
 let mounted = false
@@ -79,12 +79,12 @@ const download = computed(() => showcaseUrl(project.value?.download_url ?? null)
 const isOwnWork = computed(() => !!project.value && showcase.value?.own_project_id === project.value.id)
 const resultRows = computed(() => {
   const entries = new Map(showcase.value?.projects.map(work => [work.id, work.title]))
-  return (showcase.value?.results ?? []).map(result => ({ ...result, title: entries.get(result.project_id) }))
+  return (showcase.value?.results ?? []).map(result => ({ ...result, title: result.title ?? entries.get(result.project_id) }))
 })
 
 watch(() => project.value?.id, () => { selectedImage.value = 0 })
 watch(() => user.value?.id, () => {
-  pendingBallots.clear()
+  if (showcase.value) showcase.value.voted_project_ids = []
   notice.value = undefined
   if (showcase.value) {
     showcase.value.remaining_votes = null
@@ -143,11 +143,12 @@ async function vote(projectId: string) {
       return
     }
     // Retrying an uncertain response resends the same ballot.
-    const ballotId = pendingBallots.get(projectId) ?? crypto.randomUUID()
-    pendingBallots.set(projectId, ballotId)
+    const key = ['gamejam-2026', voter, showcase.value.voting_test ? 'test' : 'formal', projectId].join(':')
+    const ballotId = sessionStorage.getItem(key) ?? crypto.randomUUID()
+    sessionStorage.setItem(key, ballotId)
     const { status, remaining } = await castVote(projectId, ballotId)
     if (!isShowcaseDemo && voter !== (await supabase.auth.getSession()).data.session?.user.id) return
-    pendingBallots.delete(projectId)
+    sessionStorage.removeItem(key)
     if (showcase.value) showcase.value.remaining_votes = remaining
     const message = status === 'recorded' ? 'receipt' : status === 'already_recorded' ? 'already' : status
     notice.value = { project: projectId, message }
@@ -232,11 +233,12 @@ onUnmounted(() => {
 
             <div v-if="showcase.phase === 'open'" class="work-voting">
               <div class="vote-actions">
-                <button type="button" :disabled="!!pending || isOwnWork || showcase.remaining_votes === 0" @click="vote(project.id)">
+                <button type="button" :disabled="!!pending || showcase.voted_project_ids?.includes(project.id) || isOwnWork || showcase.remaining_votes === 0" @click="vote(project.id)">
                   {{ pending === project.id ? labels.sending : labels.vote }}
                 </button>
               </div>
               <p v-if="isOwnWork" class="minor-text">{{ labels.own_work }}</p>
+              <p v-else-if="showcase.voted_project_ids?.includes(project.id)" class="minor-text">{{ labels.already }}</p>
               <p v-else-if="showcase.remaining_votes === 0" class="minor-text">{{ labels.quota_used }}</p>
               <p v-else-if="showcase.remaining_votes != null" class="minor-text">{{ labels.remaining(showcase.remaining_votes) }}</p>
               <p v-else-if="!user && !isShowcaseDemo" class="minor-text">{{ labels.signIn }}</p>

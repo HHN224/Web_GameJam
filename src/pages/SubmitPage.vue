@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import ProjectImage from '../components/showcase/ProjectImage.vue'
 import { useAuth } from '../composables/useAuth'
 import { useTeams } from '../composables/useTeams'
 import { httpUrl, loadMyWork, loadWorkSubmissionsEnabled } from '../lib/showcase'
 import { supabase } from '../lib/supabase'
 
-const { user, isLoggedIn, promptAuth } = useAuth()
-const { teams, loading: teamsLoading } = useTeams()
+const { authReady, user, isLoggedIn, promptAuth } = useAuth()
+const { lastUpdated, teams, loading: teamsLoading } = useTeams()
 const title = ref('')
 const authors = ref('')
 const description = ref('')
@@ -31,6 +32,7 @@ const statusLoadFailed = ref(false)
 const deleting = ref(false)
 const confirmingDelete = ref(false)
 const workId = ref<string>()
+const revision = ref<number>()
 const savedTitle = ref('')
 const success = ref('')
 const error = ref('')
@@ -63,6 +65,7 @@ watch(() => submissionsEnabled.value && isLeader.value ? myTeam.value?.id : unde
     const work = await loadMyWork(teamId)
     if (!current) return
     if (work) {
+      revision.value = work.revision
       workId.value = work.id
       savedTitle.value = title.value = work.title
       authors.value = work.authors
@@ -91,12 +94,22 @@ function clearImages() {
 
 function clearWork() {
   title.value = authors.value = description.value = download.value = savedTitle.value = ''
+  revision.value = undefined
   workId.value = undefined
   confirmingDelete.value = false
   clearImages()
 }
 
-onBeforeUnmount(clearImages)
+const dirty = ref(false)
+onBeforeRouteLeave(() => !dirty.value || window.confirm('离开会丢弃尚未保存的文字和图片，确定离开？'))
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (dirty.value) { event.preventDefault(); event.returnValue = '' }
+}
+onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', warnBeforeUnload)
+  clearImages()
+})
 
 function selectImages(event: Event, isCover: boolean) {
   const input = event.target as HTMLInputElement
@@ -119,6 +132,7 @@ function selectImages(event: Event, isCover: boolean) {
 }
 
 function removeImage(index?: number) {
+  dirty.value = true
   if (index === undefined) {
     releasePreview(cover.value)
     cover.value = undefined
@@ -165,6 +179,7 @@ async function submit() {
     uploading = false
     const { data, error: dbError } = await supabase.rpc('save_game_jam_work', {
       p_team_id: team.id,
+      p_revision: revision.value ?? null,
       p_project_id: workId.value ?? null,
       p_title: workTitle,
       p_description: description.value.trim(),
@@ -179,6 +194,8 @@ async function submit() {
       return
     }
     success.value = workId.value ? '修改已保存。' : '作品已提交。'
+    revision.value = (revision.value ?? 0) + 1
+    dirty.value = false
     workId.value = data as string
     savedTitle.value = workTitle
   } catch {
@@ -189,6 +206,7 @@ async function submit() {
 }
 
 function workError(detail: string, fallback: string) {
+  if (detail === 'link_locked') return '提交已截止，请联系管理员批准并更新下载链接。'
   if (detail === 'work_changed') return '作品已在其他页面更新或删除，请刷新后重试。'
   if (detail === 'submissions_closed') return '当前时段无法保存这份作品。提交截止后，可在展区开放期间修改已展示的作品。'
   return fallback
@@ -210,6 +228,7 @@ async function removeWork() {
       error.value = workError(dbError.details, '删除失败，请稍后重试。')
       return
     }
+    dirty.value = false
     clearWork()
     success.value = '作品已删除。'
   } catch {
@@ -233,7 +252,7 @@ const fileInputClass = inputClass + ' file:mr-3 file:cursor-pointer file:border-
         <p role="alert" class="mt-4 text-sm text-red-400">暂时无法确认作品提交状态。</p>
         <button type="button" class="mt-3 text-sm text-text-secondary underline" @click="checkSubmissionStatus">重试</button>
       </template>
-      <p v-else-if="submissionsEnabled === null" role="status" class="mt-4 text-sm text-text-secondary">正在读取作品提交状态…</p>
+      <p v-else-if="submissionsEnabled === null || !authReady || !lastUpdated" role="status" class="mt-4 text-sm text-text-secondary">正在读取作品提交状态…</p>
       <p v-else-if="!submissionsEnabled" class="mt-4 text-sm text-text-secondary">作品提交暂未开放。</p>
 
       <template v-else-if="!isLoggedIn && !teamsLoading">
@@ -243,7 +262,7 @@ const fileInputClass = inputClass + ' file:mr-3 file:cursor-pointer file:border-
         </div>
       </template>
 
-      <template v-else-if="teamsLoading">
+      <template v-else-if="teamsLoading || (user?.teamId && !myTeam)">
         <div class="p-6 bg-bg-secondary border border-border text-center">
           <p class="text-text-secondary">正在加载队伍…</p>
         </div>
@@ -263,7 +282,7 @@ const fileInputClass = inputClass + ' file:mr-3 file:cursor-pointer file:border-
       </template>
 
       <template v-else>
-        <form class="p-6 bg-bg-secondary border border-border space-y-5" @submit.prevent="submit">
+        <form @input="dirty = true" class="p-6 bg-bg-secondary border border-border space-y-5" @submit.prevent="submit">
           <div class="flex items-center justify-between gap-3">
             <p class="text-lg font-bold text-text-primary">{{ myTeam.name }}</p>
             <RouterLink to="/projects" class="text-sm text-text-secondary underline">查看展区</RouterLink>

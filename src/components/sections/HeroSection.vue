@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { registrationDeadline } from '../../composables/useGameJam'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useCountdown } from '../../composables/useCountdown'
 import { useI18n } from '../../composables/useI18n'
@@ -129,7 +130,7 @@ onMounted(() => {
       <!-- Divider line -->
       <div class="flex items-center justify-center gap-6 my-6">
         <div class="h-px flex-1 max-w-24 bg-text-primary/30"></div>
-        <span class="text-xs text-text-primary tracking-[0.25em] uppercase">{{ t('hero.location') }}</span>
+        <span class="text-xs text-text-primary tracking-[0.25em] uppercase">报名截止 {{ registrationDeadline }} · 北京时间</span>
         <div class="h-px flex-1 max-w-24 bg-text-primary/30"></div>
       </div>
 

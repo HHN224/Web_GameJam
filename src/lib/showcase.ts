@@ -9,6 +9,7 @@ interface VoteReceipt {
 }
 
 export interface ShowcaseProject {
+  revision?: number
   id: string
   team_name: string
   authors: string
@@ -20,6 +21,7 @@ export interface ShowcaseProject {
 }
 
 export interface ShowcaseResult {
+  title?: string
   project_id: string
   player_votes: number
   developer_votes: number
@@ -36,6 +38,7 @@ export interface Showcase {
   results: ShowcaseResult[] | null
   voting_test?: boolean
   remaining_votes?: number | null
+  voted_project_ids?: string[]
   own_project_id?: string | null
 }
 

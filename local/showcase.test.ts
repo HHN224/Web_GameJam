@@ -94,7 +94,7 @@ function getShowcase(db: Database) {
   return asGuest<{
     phase: string
     gallery_open: boolean
-    projects: { id: string; authors: string; screenshots: string[] }[]
+    projects: { id: string; title: string; authors: string; screenshots: string[] }[]
     results: { project_id: string; player_votes: number; developer_votes: number }[] | null
   }>(db, 'select public.get_game_jam_showcase() as value')
 }
@@ -328,10 +328,17 @@ test('voting uses account membership, rejects self-votes and keeps test ballots 
     await installAdminRoles(db, admin)
     await db.query('insert into auth.users values ($1), ($2)', [voter, player])
     await db.query('insert into public.teams values ($1, $2, $3)', [team, '测试队', randomUUID()])
-    await db.exec('create table public.profiles (id uuid primary key, team_id uuid)')
-    await db.query('insert into public.profiles values ($1, $2), ($3, null)', [voter, team, player])
+    const bootstrap = await readFile(new URL('../supabase/migrations/20260421_00_bootstrap.sql', import.meta.url), 'utf8')
+    await db.exec(bootstrap.slice(0, bootstrap.indexOf('ALTER TABLE')))
+    await db.exec(`create table public.game_jam_schedule (id boolean,opens_at timestamptz,closes_at timestamptz);
+      create function public.require_game_jam_open() returns void language plpgsql as $$ begin return; end $$;`)
+
+    await db.query('insert into public.profiles (id,team_id) values ($1, $2), ($3, null)', [voter, team, player])
     await db.exec(await readFile(new URL('../supabase/migrations/20261202_work_archive.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/migrations/20261202_work_voting.sql', import.meta.url), 'utf8'))
+    for (const name of ['20261202_work_management', '20261202_work_visibility', '20261207_01_qa_fixes', '20261207_02_team_ballots']) {
+      await db.exec(await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), 'utf8'))
+    }
     const [first, second] = (await getShowcase(db)).projects
     await db.query('update game_jam_showcase.projects set team_id = $1 where id = $2', [team, first.id])
     await db.exec("update game_jam_showcase.settings set opens_at = null, closes_at = null, test_voting_closes_at = now() + interval '1 hour'")
@@ -360,29 +367,32 @@ test('voting uses account membership, rejects self-votes and keeps test ballots 
     assert.deepEqual(await vote(voter, second.id, ballot), { status: 'already_recorded', remaining: 2 })
     assert.deepEqual(await vote(player, first.id), { status: 'recorded', remaining: 2 })
     await db.query('update public.profiles set team_id = null where id = $1', [voter])
-    assert.deepEqual(await vote(voter, second.id), { status: 'recorded', remaining: 1 })
-    const last = await Promise.all([vote(voter, first.id), vote(voter, second.id)])
-    assert.deepEqual(last.map(v => v.status).sort(), ['quota_used', 'recorded'])
-    assert.equal((await myStatus(voter)).remaining_votes, 0)
+    assert.deepEqual(await vote(voter, second.id), { status: 'already_recorded', remaining: 2 })
+    await db.query('update public.profiles set team_id = $1 where id = $2', [team, player])
+    assert.equal((await myStatus(player)).remaining_votes, 3)
+    assert.equal((await vote(player, first.id)).status, 'own_work')
     assert.equal((await myStatus(player)).voting_test, true)
     assert.equal((await myStatus(player)).results, null)
     const original = await db.query<{ kind: string }>('select kind from game_jam_showcase.votes where ballot_id = $1', [ballot])
-    assert.equal(original.rows[0].kind, 'developer')
+    assert.equal(original.rows[0].kind, 'player')
 
     await db.exec("update game_jam_showcase.settings set gallery_opens_at = now() - interval '2 hours', opens_at = now() - interval '1 hour', closes_at = now() + interval '1 hour'")
     assert.equal((await myStatus(voter)).voting_test, false)
     assert.deepEqual(await vote(voter, second.id), { status: 'recorded', remaining: 2 })
+    await db.exec("update game_jam_showcase.projects set published_at = now() - interval '1 day'")
     await db.exec("update game_jam_showcase.settings set closes_at = now() - interval '1 second'")
-    assert.deepEqual((await getShowcase(db)).results, [
-      { project_id: first.id, player_votes: 0, developer_votes: 0 },
-      { project_id: second.id, player_votes: 1, developer_votes: 0 },
+    const frozen = (await getShowcase(db)).results
+    assert.deepEqual(frozen, [
+      { project_id: first.id, title: first.title, player_votes: 0, developer_votes: 0 },
+      { project_id: second.id, title: second.title, player_votes: 1, developer_votes: 0 },
     ])
     await db.query('update game_jam_showcase.projects set published = false where id = $1', [second.id])
+    assert.deepEqual((await getShowcase(db)).results, frozen)
     const archived = await asVoter<{ player_votes: number; test_player_votes: number; test_developer_votes: number }>(
       admin, 'select to_jsonb(w) as value from public.list_archived_game_jam_work_counts() w where w.id = $1', [second.id])
     assert.equal(archived.player_votes, 1)
     assert.ok(archived.test_player_votes >= 1)
-    assert.equal(archived.test_developer_votes, 1)
+    assert.equal(archived.test_developer_votes, 0)
   } finally {
     await db.close()
   }

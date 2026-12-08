@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuth } from '../../composables/useAuth'
-import { registrationOpen, registrationStatus } from '../../composables/useGameJam'
+import { registrationOpen, teamsOpen, registrationStatus } from '../../composables/useGameJam'
 import { useTeams, type Team } from '../../composables/useTeams'
 import { useI18n } from '../../composables/useI18n'
 import RulesConfirmationDialog from '../RulesConfirmationDialog.vue'
@@ -41,7 +41,7 @@ watch(isLoggedIn, refresh)
 watch([isLoggedIn, showAuthModal], ([loggedIn, authOpen]) => {
   if (!createAfterAuth.value || authOpen) return
   createAfterAuth.value = false
-  if (loggedIn && !myTeamId.value && registrationOpen.value) openForm()
+  if (loggedIn && !myTeamId.value && teamsOpen.value) openForm()
 })
 
 function startCreating() {
@@ -88,7 +88,7 @@ async function saveTeam() {
 }
 
 function reviewTeamRules(action: 'create' | 'join') {
-  if (!registrationOpen.value || loading.value) return
+  if (!teamsOpen.value || loading.value) return
   error.value = ''
   pendingRegistration.value = action
 }
@@ -99,7 +99,7 @@ function submitTeamForm() {
 }
 
 async function confirmTeamRegistration() {
-  if (!pendingRegistration.value || !registrationOpen.value || loading.value) return
+  if (!pendingRegistration.value || !teamsOpen.value || loading.value) return
   if (!isLoggedIn.value || myTeamId.value || (pendingRegistration.value === 'join' && (!activeTeam.value || hasRequest.value))) {
     error.value = '报名状态已更改，请返回后重试。'
     return
@@ -135,10 +135,10 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
       <div class="text-center mb-10">
         <h2 class="heading-serif text-4xl md:text-5xl">报名与<span class="accent-text">组队</span></h2>
         <p class="text-text-secondary mt-3">创建队伍招募队友，或浏览其他队伍并向队长申请加入。</p>
-        <p v-if="!registrationOpen" class="text-accent mt-4 font-semibold">{{ registrationStatus }}</p>
+        <p v-if="!teamsOpen" class="text-accent mt-4 font-semibold">{{ registrationStatus }}</p>
         <div class="flex flex-wrap justify-center gap-3 mt-5">
           <button v-if="myTeamId" @click="openMyTeam" class="bg-btn-bg text-btn-text px-6 py-3 font-semibold">我的队伍</button>
-          <button v-else-if="registrationOpen" @click="startCreating" class="bg-btn-bg text-btn-text px-6 py-3 font-semibold">创建队伍</button>
+          <button v-else-if="teamsOpen" @click="startCreating" class="bg-btn-bg text-btn-text px-6 py-3 font-semibold">创建队伍</button>
           <template v-if="!isLoggedIn">
             <button v-if="registrationOpen" @click="promptAuth('register')" class="border border-border px-6 py-3">注册报名</button>
             <button @click="promptAuth('login')" class="border border-border px-6 py-3">登录</button>
@@ -160,7 +160,7 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
             <span class="shrink-0 text-xs text-text-secondary">{{ team.memberCount }} 人</span>
           </div>
           <p v-if="team.projectIdea" class="text-sm text-text-secondary mt-2 line-clamp-2">{{ team.projectIdea }}</p>
-          <p v-if="registrationOpen" class="text-xs text-accent mt-3">招募中</p>
+          <p v-if="teamsOpen" class="text-xs text-accent mt-3">招募中</p>
         </button>
       </div>
       <p v-else role="status" class="text-center text-sm text-text-secondary border border-border py-8">
@@ -198,7 +198,7 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
               </router-link>
               <span class="ml-2">{{ t('rules.highlights') }}</span>
             </p>
-            <button :disabled="loading || !registrationOpen" class="w-full bg-btn-bg text-btn-text px-4 py-3 font-semibold disabled:opacity-50">{{ loading ? '提交中…' : mode === 'create' ? '创建队伍' : '保存修改' }}</button>
+            <button :disabled="loading || !teamsOpen" class="w-full bg-btn-bg text-btn-text px-4 py-3 font-semibold disabled:opacity-50">{{ loading ? '提交中…' : mode === 'create' ? '创建队伍' : '保存修改' }}</button>
           </form>
 
           <template v-else-if="activeTeam">
@@ -207,18 +207,18 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
             <ul v-if="isLoggedIn" class="space-y-2 mb-5">
               <li v-for="member in activeTeam.members" :key="member.id" class="flex justify-between items-center gap-2 text-sm p-2 bg-bg-elevated">
                 <span>{{ member.name }} <span v-if="member.id === activeTeam.leaderId" class="text-accent">（队长）</span><span v-if="member.role" class="text-text-secondary"> · {{ member.role }}</span></span>
-                <button v-if="registrationOpen && isLeader && member.id !== user?.id" :disabled="loading" @click="complete(kickMember(activeId, member.id), '已移除成员。')" class="text-accent-red underline">移除</button>
+                <button v-if="teamsOpen && isLeader && member.id !== user?.id" :disabled="loading" @click="complete(kickMember(activeId, member.id), '已移除成员。')" class="text-accent-red underline">移除</button>
               </li>
             </ul>
             <p v-else class="text-sm text-text-secondary mb-4">登录后可查看成员。</p>
 
-            <p v-if="registrationOpen && !myTeamId && !hasRequest" class="mb-3 text-sm text-text-secondary">
+            <p v-if="teamsOpen && !myTeamId && !hasRequest" class="mb-3 text-sm text-text-secondary">
               <router-link to="/rules" target="_blank" rel="noopener" class="font-semibold text-accent underline">
                 {{ t('rules.view') }}<span class="sr-only">（{{ t('rules.newTab') }}）</span>
               </router-link>
               <span class="ml-2">{{ t('rules.highlights') }}</span>
             </p>
-            <div v-if="registrationOpen" class="flex flex-wrap items-center gap-3">
+            <div v-if="teamsOpen" class="flex flex-wrap items-center gap-3">
               <button v-if="!isLoggedIn" @click="mode = null; promptAuth('login')" class="bg-btn-bg text-btn-text px-4 py-2">登录后申请加入</button>
               <div v-else-if="!myTeamId && !hasRequest" class="w-full">
                 <label class="block text-xs text-text-tertiary mb-1">给队长留言（选填，最多 300 字）</label>
@@ -236,7 +236,7 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
               <button v-if="isMember" :disabled="loading" @click="leave" class="border border-border px-4 py-2 text-accent-red">{{ isLeader ? '解散队伍' : '退出队伍' }}</button>
             </div>
 
-            <div v-if="registrationOpen && isLeader && activeTeam.pendingUsers?.length" class="mt-5 border-t border-border pt-4">
+            <div v-if="teamsOpen && isLeader && activeTeam.pendingUsers?.length" class="mt-5 border-t border-border pt-4">
               <h4 class="font-semibold mb-2">入队申请</h4>
               <div v-for="applicant in activeTeam.pendingUsers" :key="applicant.id" class="flex flex-wrap justify-between gap-2 items-start py-2 text-sm border-b border-border-subtle last:border-0">
                 <div class="min-w-0 flex-1">
@@ -259,8 +259,9 @@ const inputClass = 'w-full px-3 py-2.5 bg-input-bg border border-input-border te
 
     <RulesConfirmationDialog
       v-if="pendingRegistration"
+      :confirm-label="pendingRegistration === 'create' ? '确认创建队伍' : '确认申请入队'"
       :busy="loading"
-      :blocked="registrationOpen ? '' : registrationStatus"
+      :blocked="teamsOpen ? '' : registrationStatus"
       :error="error"
       @cancel="pendingRegistration = null"
       @confirm="confirmTeamRegistration"

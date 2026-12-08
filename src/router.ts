@@ -6,6 +6,7 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', component: HomePage },
+    { path: '/:pathMatch(.*)*', component: () => import('./pages/NotFound.vue'), meta: { zh: '页面不存在', en: 'Page not found' } },
     { path: '/vision', component: () => import('./pages/VisionPage.vue'), meta: { zh: '活动介绍', en: 'Vision' } },
     { path: '/rules', component: () => import('./pages/RulesPage.vue'), meta: { zh: '活动规则', en: 'Rules' } },
     { path: '/profile/:id', component: () => import('./pages/ProfilePage.vue'), meta: { zh: '个人资料', en: 'Profile' } },
