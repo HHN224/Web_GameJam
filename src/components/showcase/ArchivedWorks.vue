@@ -8,10 +8,6 @@ interface ArchivedWork {
   team_name: string
   authors: string
   published_at: string
-  player_votes: number | null
-  developer_votes: number | null
-  test_player_votes: number | null
-  test_developer_votes: number | null
 }
 
 const works = ref<ArchivedWork[]>([])
@@ -26,7 +22,7 @@ async function loadWorks() {
   loadFailed.value = false
   loading.value = true
   try {
-    const { data, error } = await supabase.rpc('list_archived_game_jam_work_counts')
+    const { data, error } = await supabase.rpc('list_archived_game_jam_work_counts').select('id,title,team_name,authors,published_at')
     if (error) throw error
     works.value = data as ArchivedWork[]
   } catch {
@@ -50,7 +46,6 @@ onMounted(loadWorks)
     <p v-else-if="loadFailed" role="alert" class="text-sm text-red-300">无法读取记录，请重试。</p>
     <p v-else-if="!works.length" class="text-sm text-gray-400">暂无已下架的作品。</p>
     <div v-else class="overflow-x-auto">
-      <p v-if="works[0].player_votes === null" class="mb-3 text-sm text-gray-400">投票期间隐藏票数。</p>
       <table class="w-full text-left text-sm">
         <thead>
           <tr class="border-b border-gray-800 text-gray-400">
@@ -58,10 +53,6 @@ onMounted(loadWorks)
             <th scope="col" class="py-3 px-3">队伍</th>
             <th scope="col" class="py-3 px-3">作者</th>
             <th scope="col" class="py-3 px-3">提交时间（北京时间）</th>
-            <th scope="col" class="py-3 px-3">正式玩家票</th>
-            <th scope="col" class="py-3 px-3">正式选手票</th>
-            <th scope="col" class="py-3 px-3">测试玩家票</th>
-            <th scope="col" class="py-3 px-3">测试选手票</th>
           </tr>
         </thead>
         <tbody>
@@ -70,10 +61,6 @@ onMounted(loadWorks)
             <td class="py-3 px-3 break-words">{{ work.team_name }}</td>
             <td class="py-3 px-3 break-words">{{ work.authors }}</td>
             <td class="py-3 px-3 whitespace-nowrap">{{ dateFormat.format(new Date(work.published_at)) }}</td>
-            <td class="py-3 px-3">{{ work.player_votes ?? '—' }}</td>
-            <td class="py-3 px-3">{{ work.developer_votes ?? '—' }}</td>
-            <td class="py-3 px-3">{{ work.test_player_votes ?? '—' }}</td>
-            <td class="py-3 px-3">{{ work.test_developer_votes ?? '—' }}</td>
           </tr>
         </tbody>
       </table>

@@ -318,7 +318,7 @@ test('captains can edit displayed works after submissions close and withdraw the
   }
 })
 
-test('voting uses account membership, rejects self-votes and keeps test ballots out of formal results', async () => {
+test('voting uses account membership, rejects self-votes and keeps test ballots out of formal results', async t => {
   const db = await openDemoDatabase()
   try {
     const admin = randomUUID()
@@ -393,6 +393,26 @@ test('voting uses account membership, rejects self-votes and keeps test ballots 
     assert.equal(archived.player_votes, 1)
     assert.ok(archived.test_player_votes >= 1)
     assert.equal(archived.test_developer_votes, 0)
+
+    await t.test('external survey edition keeps the gallery public and both ballot RPCs disabled', async () => {
+      await db.exec('create role service_role')
+      await db.exec(await readFile(new URL('../supabase/migrations/20261208_external_survey.sql', import.meta.url), 'utf8'))
+      for (const window of [
+        "opens_at = null, closes_at = null, test_voting_closes_at = now() + interval '1 day'",
+        "opens_at = now() - interval '1 hour', closes_at = now() + interval '1 hour'",
+        "opens_at = now() - interval '1 hour', closes_at = now() - interval '1 second'",
+      ]) {
+        await db.exec('update game_jam_showcase.settings set ' + window)
+        const view = await getShowcase(db)
+        assert.equal(view.phase, 'paused')
+        assert.equal(view.results, null)
+        assert.deepEqual(view.projects.map(p => p.id), [first.id])
+        assert.equal((await myStatus(player)).remaining_votes, null)
+        await assert.rejects(vote(player, first.id), { code: '42501' })
+        await assert.rejects(asVoter(player, "select public.cast_game_jam_vote($1, 'player', $2) as value",
+          [first.id, randomUUID()]), { code: '42501' })
+      }
+    })
   } finally {
     await db.close()
   }

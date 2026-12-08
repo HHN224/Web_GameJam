@@ -28,7 +28,9 @@ export interface ShowcaseResult {
 }
 
 export interface Showcase {
-  phase: VotingPhase
+  phase: VotingPhase | 'paused'
+  survey_url?: string | null
+  survey_qr_url?: string | null
   gallery_opens_at: string | null
   gallery_open: boolean
   opens_at: string | null

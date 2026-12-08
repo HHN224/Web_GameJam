@@ -28,6 +28,10 @@ export function localShowcase(): Plugin {
 
         response.setHeader('Content-Type', 'application/json; charset=utf-8')
         response.setHeader('Cache-Control', 'no-store')
+        if (route === '/rest/v1/rpc/cast_game_jam_vote') {
+          response.statusCode = 403
+          return response.end(JSON.stringify({ message: '本站投票已暂停。' }))
+        }
         let data
         try {
           data = await readJson(request)
@@ -45,11 +49,10 @@ export function localShowcase(): Plugin {
           // Run the browser queries with the same role as Supabase's guest requests.
           const { rows: [result] } = await db.transaction(async tx => {
             await tx.exec('set local role anon')
-            if (route === '/rest/v1/rpc/get_game_jam_showcase') {
-              return tx.query<{ value: unknown }>('select public.get_game_jam_showcase() as value')
-            }
-            return tx.query<{ value: unknown }>('select public.cast_game_jam_vote($1::uuid, $2::text, $3::uuid) as value',
-              [data.p_project_id, data.p_kind, data.p_ballot_id])
+            return tx.query<{ value: unknown }>(`
+              select (public.get_game_jam_showcase() - 'results' - 'opens_at' - 'closes_at')
+                || jsonb_build_object('phase','paused','results',null,'opens_at',null,'closes_at',null) as value
+            `)
           })
           response.end(JSON.stringify(result.value))
         } catch (error) {

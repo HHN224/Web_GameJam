@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import QRCode from 'qrcode'
 import ProjectImage from '../components/showcase/ProjectImage.vue'
 import { useAuth } from '../composables/useAuth'
 import { useI18n } from '../composables/useI18n'
@@ -9,7 +10,7 @@ import { castVote, loadShowcase, loadWorkSubmissionsEnabled, showcaseUrl, type S
 
 const copy = {
   zh: {
-    title: '作品展区', intro: '试玩 Game Jam 参赛作品，为你喜欢的游戏投一票。',
+    title: '作品展区', intro: '浏览参赛作品，下载游戏试玩。',
     submit: '提交或管理作品', open: '投票进行中', closed: '投票已结束', scheduled: '投票尚未开始',
     hidden: '投票截止后分别公布玩家票与选手票。', testNote: '测试票单独记录。', opens: '开始时间', closes: '截止时间',
     galleryScheduled: '作品展区尚未开放。',
@@ -25,7 +26,7 @@ const copy = {
     results: '投票结果', game: '作品', playerCount: '玩家票', developerCount: '选手票',
   },
   en: {
-    title: 'Game Showcase', intro: 'Try the Game Jam entries and vote for the games you enjoy.',
+    title: 'Game Showcase', intro: 'Explore the Game Jam entries and download a game to play.',
     submit: 'Submit or manage a game', open: 'Voting is open', closed: 'Voting has ended', scheduled: 'Voting has not started',
     hidden: 'Player and participant vote counts appear after voting closes.', testNote: 'Test ballots are recorded separately.', opens: 'Opens', closes: 'Closes',
     galleryScheduled: 'The showcase has not opened yet.',
@@ -50,6 +51,20 @@ const labels = computed(() => copy[locale.value])
 const showcase = ref<Showcase>()
 const submissionsEnabled = ref(false)
 const loadFailed = ref(false)
+// In-site ballots are paused for this edition, including in the local demo.
+const onsiteVotingEnabled = false
+const surveyUrl = computed(() => showcaseUrl(showcase.value?.survey_url ?? null))
+const suppliedQr = computed(() => showcaseUrl(showcase.value?.survey_qr_url ?? null))
+const generatedQr = ref('')
+watch([surveyUrl, suppliedQr], async ([url, qr], _, onCleanup) => {
+  generatedQr.value = ''
+  if (!url || qr) return
+  let current = true
+  onCleanup(() => { current = false })
+  const image = await QRCode.toDataURL(url, { width: 160, margin: 4 }).catch(() => '')
+  if (current) generatedQr.value = image
+})
+const surveyQr = computed(() => suppliedQr.value || generatedQr.value)
 const selectedImage = ref(0)
 const pending = ref<string>()
 const notice = ref<{ project: string; message: 'receipt' | 'already' | 'unavailable' | 'voteError' | 'closed' | 'scheduled' | 'own_work' | 'quota_used' }>()
@@ -133,7 +148,7 @@ function choose(work: ShowcaseProject) {
 }
 
 async function vote(projectId: string) {
-  if (showcase.value?.phase !== 'open' || pending.value) return
+  if (!onsiteVotingEnabled || showcase.value?.phase !== 'open' || pending.value) return
   pending.value = projectId
   notice.value = undefined
   try {
@@ -182,7 +197,17 @@ onUnmounted(() => {
         <RouterLink v-if="submissionsEnabled" to="/submit" class="submit-work">{{ labels.submit }} <span aria-hidden="true">↗</span></RouterLink>
       </header>
 
-      <div v-if="showcase" class="voting-status" :data-phase="showcase.phase">
+      <aside v-if="showcase?.gallery_open && (surveyUrl || surveyQr)" class="survey" aria-labelledby="survey-title">
+        <div>
+          <h2 id="survey-title">{{ locale === 'zh' ? '活动投票问卷' : 'Voting survey' }}</h2>
+          <a v-if="surveyUrl" :href="surveyUrl" target="_blank" rel="noopener noreferrer" class="text-action">
+            {{ locale === 'zh' ? '打开问卷 ↗' : 'Open survey ↗' }}
+          </a>
+        </div>
+        <img v-if="surveyQr" :src="surveyQr" :alt="locale === 'zh' ? '投票问卷二维码' : 'Voting survey QR code'" width="120" height="120" />
+      </aside>
+
+      <div v-if="onsiteVotingEnabled && showcase && showcase.phase !== 'paused'" class="voting-status" :data-phase="showcase.phase">
         <span class="status-dot" aria-hidden="true"></span>
         <strong>{{ showcase.voting_test ? labels.votingTest : labels[showcase.phase] }}</strong>
         <span v-if="showcase.phase === 'scheduled' && showcase.opens_at">{{ labels.opens }} · {{ formatTime(showcase.opens_at) }} UTC+8</span>
@@ -231,7 +256,7 @@ onUnmounted(() => {
             </a>
             <p v-else class="minor-text">{{ labels.noDownload }}</p>
 
-            <div v-if="showcase.phase === 'open'" class="work-voting">
+            <div v-if="onsiteVotingEnabled && showcase.phase === 'open'" class="work-voting">
               <div class="vote-actions">
                 <button type="button" :disabled="!!pending || showcase.voted_project_ids?.includes(project.id) || isOwnWork || showcase.remaining_votes === 0" @click="vote(project.id)">
                   {{ pending === project.id ? labels.sending : labels.vote }}
@@ -243,7 +268,7 @@ onUnmounted(() => {
               <p v-else-if="showcase.remaining_votes != null" class="minor-text">{{ labels.remaining(showcase.remaining_votes) }}</p>
               <p v-else-if="!user && !isShowcaseDemo" class="minor-text">{{ labels.signIn }}</p>
             </div>
-            <p v-if="notice?.project === project.id" class="vote-notice" role="status">{{ labels[notice.message] }}</p>
+            <p v-if="onsiteVotingEnabled && notice?.project === project.id" class="vote-notice" role="status">{{ labels[notice.message] }}</p>
           </div>
         </article>
 
@@ -260,7 +285,7 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section v-if="showcase.phase === 'closed' && resultRows.length" id="voting-results" class="results" aria-labelledby="results-title">
+        <section v-if="onsiteVotingEnabled && showcase.phase === 'closed' && resultRows.length" id="voting-results" class="results" aria-labelledby="results-title">
           <h2 id="results-title">{{ labels.results }}</h2>
           <div class="results-table">
             <table :aria-label="labels.results">
@@ -293,6 +318,9 @@ onUnmounted(() => {
 .showcase-wrap { max-width: 72rem; margin: 0 auto; }
 .showcase-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
 .showcase-heading h1 { margin: 0; font-size: clamp(2.1rem, 5vw, 3.7rem); line-height: 1.1; font-weight: 740; letter-spacing: -.035em; }
+.showcase-heading { margin-bottom: 1.5rem; }
+.survey { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; border: 1px solid var(--color-border); border-radius: .6rem; padding: 1rem; }
+.survey h2 { font-weight: 650; margin-bottom: .4rem; }
 .showcase-heading p { margin-top: .8rem; color: var(--color-text-secondary); line-height: 1.55; }
 .submit-work { flex-shrink: 0; font-size: .86rem; padding: .55rem .8rem; border: 1px solid var(--color-border); border-radius: .45rem; }
 .submit-work:hover, .text-action:hover, .result-link:hover { color: var(--action-tint); }

@@ -69,3 +69,15 @@ The Supabase Edge Function `send_team_email` handles email notifications. Config
 - `SITE_URL` — Your site URL
 
 Update the email template branding in `supabase/functions/send_team_email/index.ts`.
+
+## 第三方投票问卷
+
+在目标环境的 Supabase SQL 编辑器中更新展区配置即可，无需重新构建前端。将 `survey_url` 设置为正式问卷的 HTTPS 地址，展区会显示链接并在浏览器内生成二维码。若平台提供专用二维码，可将 `survey_qr_url` 设为可公开读取的 HTTPS 图片地址。两个字段也可分别使用，全部设为 NULL 即隐藏入口。
+
+```sql
+update game_jam_showcase.settings
+set survey_url = null, survey_qr_url = null
+where singleton;
+```
+
+本届活动暂停两个站内投票 RPC 的客户端执行权限，原测试和正式投票窗口均不能恢复记票。作品首次提交仍遵守 `submissions_close_at`，展区开放时间独立于提交截止时间。

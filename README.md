@@ -27,11 +27,11 @@ npm ci
 npm run dev:demo
 ```
 
-打开终端显示的地址，默认是 `http://127.0.0.1:5173`，从导航进入「作品展区」或直接访问 `/projects`。示例作品和选票保存在本机 PGlite 数据库，不连接 Supabase。用 `npm run test:showcase` 检查投票截止、匿名接口权限和队长提交逻辑。
+打开终端显示的地址，默认是 `http://127.0.0.1:5173`，从导航进入「作品展区」或直接访问 `/projects`。示例作品保存在本机 PGlite 数据库，不连接 Supabase。用 `npm run test:showcase` 检查投票截止、匿名接口权限和队长提交逻辑。
 
 需要测试真实登录和队长提交时，使用独立的开发 Supabase。在其中按顺序应用 `supabase/migrations/` 下的迁移，将开发项目的 URL 和 anon key 填入 `.env.local`，然后运行 `npm run dev`。队长在 `/submit` 提交作品。
 
-展区迁移默认关闭展区和投票。管理员在开发数据库的 `game_jam_showcase.settings` 中配置 `submissions_close_at`（提交截止）、`gallery_opens_at`（展区公开）、`opens_at` 和 `closes_at`（投票起止），使用已确认的时间和时区。投票截止后，展区按作品分别显示玩家票与开发者票。身份校验以及依赖身份的票额和本队限制尚未接入。
+本届活动开放作品提交与公开下载，投票通过第三方问卷进行。可在数据库配置问卷入口，见 [活动配置](docs/configuration.md#第三方投票问卷)。
 
 ## Quick Start
 

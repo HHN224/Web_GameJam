@@ -29,7 +29,7 @@ ON CONFLICT DO NOTHING;
 
 报名与组队的开放区间由 `public.game_jam_schedule` 控制，目前是北京时间 2026 年 12 月 1 日 00:00 至 12 月 13 日 20:00。主题公布、开发夜和作品展示按首页日程执行。
 
-作品展区的设置在 Supabase 的 `game_jam_showcase.settings`。将 `work_submissions_enabled` 设为 `false` 可暂停提交和图片上传，将 `test_voting_closes_at` 设为 `NULL` 可结束测试投票。活动的作品展示和正式投票分别由 `gallery_opens_at` 及 `opens_at`、`closes_at` 控制。
+作品展区使用 Supabase 的 `game_jam_showcase.settings` 配置。`gallery_opens_at` 控制公开展示，`work_submissions_enabled` 控制队长提交与图片上传，`submissions_close_at` 控制首次提交截止。本届活动通过第三方问卷投票，配置方式见 [问卷入口](configuration.md#第三方投票问卷)。
 
 ## Prerequisites
 
