@@ -318,6 +318,141 @@ test('captains can edit displayed works after submissions close and withdraw the
   }
 })
 
+test('vote codes issue one code per member, block self-votes, enforce three votes and tally', async () => {
+  const db = await openDemoDatabase()
+  try {
+    await db.exec(`
+      create table auth.users (id uuid primary key, email text);
+      create table public.profiles (id uuid primary key, name text, email text,
+        team_id uuid references public.teams(id) on delete set null);
+      create table public.game_jam_admins (user_id uuid primary key);
+      create function public.is_game_jam_admin() returns boolean language sql stable as $$
+        select exists(select 1 from public.game_jam_admins where user_id = auth.uid())
+      $$;
+      alter table game_jam_showcase.votes
+        add column voter_id uuid,
+        add column is_test boolean not null default false,
+        add column voided boolean not null default false;
+      create function game_jam_showcase.test_voting_open(
+        settings game_jam_showcase.settings, observed_at timestamptz
+      ) returns boolean language sql as $$ select false $$;
+    `)
+    await db.exec(await readFile(new URL('../supabase/migrations/20261214_01_vote_codes.sql', import.meta.url), 'utf8'))
+
+    const admin = randomUUID()
+    const member = randomUUID()
+    const team = randomUUID()
+    await db.query('insert into auth.users values ($1, $2), ($3, $4)',
+      [admin, 'admin@example.org', member, 'member@example.org'])
+    await db.query("insert into public.teams (id, name, leader_id) values ($1, '码队', $2)", [team, member])
+    await db.query(`insert into public.profiles (id, name, email, team_id)
+      values ($1, '队员', $2, $3), ($4, '管理员', $5, null)`,
+      [member, 'member@example.org', team, admin, 'admin@example.org'])
+    await db.query('insert into public.game_jam_admins values ($1)', [admin])
+
+    const demoProjects = (await db.query<{ id: string }>('select id from game_jam_showcase.projects order by id')).rows
+    const [own, other] = demoProjects
+    await db.query('update game_jam_showcase.projects set team_id = $1 where id = $2', [team, own.id])
+    const extras: string[] = []
+    for (let index = 0; index < 3; index++) {
+      const id = randomUUID()
+      extras.push(id)
+      await db.query(`insert into game_jam_showcase.projects
+        (id, team_name, authors, title, description, download_url, screenshots)
+        values ($1, $2, $3, $4, '介绍', $5, array[$6])`,
+        [id, `队${index + 3}`, `作者${index + 3}`, `作品${index + 3}`,
+          `https://example.org/${index + 3}`, `https://example.org/${index + 3}.png`])
+    }
+
+    await db.exec("update game_jam_showcase.settings set vote_code_opens_at = now() - interval '1 hour', vote_code_closes_at = now() + interval '1 hour'")
+
+    async function roleTransaction<T>(
+      role: 'anon' | 'authenticated', uid: string | null,
+      run: (tx: any) => Promise<T>): Promise<T> {
+      return db.transaction(async tx => {
+        await tx.exec(`set local role ${role}`)
+        if (uid) await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [uid])
+        return run(tx)
+      })
+    }
+    function asRole<T>(role: 'anon' | 'authenticated', uid: string | null, statement: string, args: unknown[] = []) {
+      return roleTransaction(role, uid, async tx => {
+        const { rows } = await tx.query<{ value: T }>(statement, args)
+        return rows[0].value
+      })
+    }
+    function asRows<T>(role: 'anon' | 'authenticated', uid: string | null, statement: string, args: unknown[] = []) {
+      return roleTransaction(role, uid, async tx => {
+        const { rows } = await tx.query<{ value: T }>(statement, args)
+        return rows.map(row => row.value)
+      })
+    }
+    const issue = (uid: string) =>
+      asRows<{ code: string; email: string; team_id: string; user_id: string }>(
+        'authenticated', uid, 'select to_jsonb(x) as value from public.issue_game_jam_vote_codes() x')
+    const view = (code: string) =>
+      asRole<{ status: string; remaining: number; own_project_id: string | null; voted_project_ids: string[] }>(
+        'anon', null, 'select public.get_game_jam_vote_code($1) as value', [code])
+    const cast = (code: string, project: string, ballot = randomUUID()) =>
+      asRole<{ status: string; remaining: number | null }>(
+        'anon', null, 'select public.cast_game_jam_vote_with_code($1, $2, $3) as value', [code, project, ballot])
+    const adminQuery = <T>(statement: string, args: unknown[] = []) =>
+      asRole<T>('authenticated', admin, statement, args)
+
+    await assert.rejects(issue(member), { code: '42501' })
+
+    const issued = await issue(admin)
+    assert.equal(issued.length, 1)
+    assert.equal(issued[0].user_id, member)
+    assert.equal(issued[0].team_id, team)
+    assert.equal(issued[0].email, 'member@example.org')
+    const code = issued[0].code
+    assert.ok(code.startsWith('GJ-'))
+    assert.deepEqual((await issue(admin)).map(row => row.code), [code])
+
+    const initial = await view(code)
+    assert.equal(initial.status, 'open')
+    assert.equal(initial.remaining, 3)
+    assert.equal(initial.own_project_id, own.id)
+    assert.deepEqual(initial.voted_project_ids, [])
+
+    assert.equal((await cast(code, own.id)).status, 'own_work')
+    const firstBallot = randomUUID()
+    assert.deepEqual(await cast(code, other.id, firstBallot), { status: 'recorded', remaining: 2 })
+    assert.deepEqual(await cast(code, other.id, firstBallot), { status: 'already_recorded', remaining: 2 })
+    assert.deepEqual(await cast(code, extras[0]), { status: 'recorded', remaining: 1 })
+    assert.deepEqual(await cast(code, extras[1]), { status: 'recorded', remaining: 0 })
+    assert.deepEqual(await cast(code, extras[2]), { status: 'quota_used', remaining: 0 })
+
+    assert.equal((await view(code)).status, 'used')
+    const row = (await db.query<{ votes: number; used_at: string | null }>(
+      'select votes, used_at from game_jam_showcase.vote_codes where code = $1', [code])).rows[0]
+    assert.equal(row.votes, 3)
+    assert.ok(row.used_at)
+
+    const results = await asRows<{ project_id: string; developer_votes: number }>(
+      'authenticated', admin, 'select to_jsonb(x) as value from public.admin_game_jam_vote_results() x')
+    const byProject = Object.fromEntries(results.map(result => [result.project_id, result.developer_votes]))
+    assert.equal(byProject[other.id], 1)
+    assert.equal(byProject[extras[0]], 1)
+    assert.equal(byProject[extras[1]], 1)
+    assert.equal(byProject[extras[2]], 0)
+    assert.equal(byProject[own.id], 0)
+
+    const summary = await adminQuery<{ codes: number; used_codes: number; votes: number; voters: number }>(
+      'select public.admin_game_jam_vote_summary() as value')
+    assert.equal(summary.codes, 1)
+    assert.equal(summary.used_codes, 1)
+    assert.equal(summary.votes, 3)
+    assert.equal(summary.voters, 1)
+    await assert.rejects(
+      asRole('authenticated', member, 'select public.admin_game_jam_vote_results() as value'),
+      { code: '42501' })
+  } finally {
+    await db.close()
+  }
+})
+
 test('voting uses account membership, rejects self-votes and keeps test ballots out of formal results', async t => {
   const db = await openDemoDatabase()
   try {

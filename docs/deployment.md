@@ -31,6 +31,10 @@ ON CONFLICT DO NOTHING;
 
 作品展区使用 Supabase 的 `game_jam_showcase.settings` 配置。`gallery_opens_at` 控制公开展示，`work_submissions_enabled` 控制队长提交与图片上传，`submissions_close_at` 控制首次提交截止。本届活动通过第三方问卷投票，配置方式见 [问卷入口](configuration.md#第三方投票问卷)。
 
+### 选手票邀请码
+
+本届选手票通过邮件邀请码发放，不改变网站公布的《活动规则》。先执行 `supabase/migrations/20261214_01_vote_codes.sql`，部署 `send_vote_codes` Edge Function，并确认 Nginx 的 `/functions/v1` 反代已生效；管理员在 `/admin` 的“选手票”页生成邀请码、发送邮件、导出统计。完整步骤见 [选手票邀请码](vote-codes.md)。
+
 ## Prerequisites
 
 - Node.js 18+

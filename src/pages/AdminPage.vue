@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import ArchivedWorks from '../components/showcase/ArchivedWorks.vue'
+import VoteCodesPanel from '../components/admin/VoteCodesPanel.vue'
 import { useAuth } from '../composables/useAuth'
 import { registrationOpen } from '../composables/useGameJam'
 import { supabase } from '../lib/supabase'
@@ -19,7 +20,7 @@ const adminError = ref('')
 const profiles = ref<any[]>([])
 const teams = ref<any[]>([])
 const loading = ref(false)
-const tab = ref<'users' | 'teams' | 'links' | 'archivedWorks'>('users')
+const tab = ref<'users' | 'teams' | 'links' | 'archivedWorks' | 'votes'>('users')
 const search = ref('')
 
 const linkApprovals = ref<{ id: string; title: string; download_url: string }[]>([])
@@ -539,6 +540,10 @@ watch(() => user.value?.id, async (id, _, onCleanup) => {
           :class="tab === 'archivedWorks' ? 'text-white border-amber-500' : 'text-gray-500 border-transparent hover:text-gray-300'">
           已下架作品
         </button>
+        <button @click="tab = 'votes'" class="px-6 py-3 text-sm font-semibold border-b-2 -mb-px transition-colors"
+          :class="tab === 'votes' ? 'text-white border-amber-500' : 'text-gray-500 border-transparent hover:text-gray-300'">
+          选手票
+        </button>
       </div>
 
       <section v-if="tab === 'links'">
@@ -664,6 +669,7 @@ watch(() => user.value?.id, async (id, _, onCleanup) => {
         </div>
       </div>
       <ArchivedWorks v-if="tab === 'archivedWorks'" :key="user?.id" />
+      <VoteCodesPanel v-if="tab === 'votes'" :key="user?.id" />
     </div>
 
     <!-- Edit User Modal -->
