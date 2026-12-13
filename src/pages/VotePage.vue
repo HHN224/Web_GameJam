@@ -106,8 +106,14 @@ watch(code, load)
       <header class="vote-head">
         <p class="eyebrow">2026 Game Jam · 选手票</p>
         <h1>为喜欢的作品投一票</h1>
-        <p v-if="state?.team_name" class="team">你是队伍「{{ state.team_name }}」的成员</p>
       </header>
+
+      <div v-if="state && state.status !== 'invalid'" class="identity-banner">
+        <span class="identity-label">当前投票身份</span>
+        <strong v-if="state.team_name">你正在以「{{ state.team_name }}」选手的身份投票</strong>
+        <strong v-else>你正在以选手身份投票</strong>
+        <span class="muted">本队作品不可投</span>
+      </div>
 
       <p v-if="loading" class="feedback">正在加载…</p>
       <p v-else-if="error" class="feedback error" role="alert">{{ error }}</p>
@@ -173,13 +179,24 @@ watch(code, load)
   padding: 3rem 1.25rem 5rem;
 }
 .vote-wrap { max-width: 72rem; margin: 0 auto; }
-.vote-head { border-bottom: 1px solid var(--color-border); padding-bottom: 1.5rem; margin-bottom: 1.5rem; }
+.vote-head { border-bottom: 1px solid var(--color-border); padding-bottom: 1.5rem; margin-bottom: 1rem; }
 .eyebrow {
   font-size: .78rem; letter-spacing: .18em; text-transform: uppercase;
   color: var(--color-text-tertiary); margin: 0;
 }
 .vote-head h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; margin: .6rem 0 .5rem; }
-.team { color: var(--color-text-secondary); margin: 0; font-size: .92rem; }
+.identity-banner {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem;
+  padding: .85rem 1.1rem; margin: 0 0 1.5rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent-yellow);
+  background: var(--color-bg-card);
+}
+.identity-label {
+  font-size: .72rem; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+.identity-banner strong { font-size: 1.12rem; color: var(--color-text-primary); }
 .feedback {
   padding: 1rem 1.2rem; border: 1px solid var(--color-border);
   background: var(--color-bg-card); color: var(--color-text-secondary);
