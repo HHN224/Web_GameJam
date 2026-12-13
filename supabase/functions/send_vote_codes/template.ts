@@ -15,7 +15,8 @@ export interface CodeRow {
 export function composeVoteEmail(row: CodeRow, siteUrl: string): {
   subject: string; text: string; html: string
 } {
-  const name = row.name?.trim() || "同学"
+  const rawName = row.name?.trim() ?? ""
+  const name = !rawName || /^参赛者\s+[0-9a-f-]{6,}$/i.test(rawName) ? "同学" : rawName
   const team = row.team_name?.trim() || "你的队伍"
   const link = `${siteUrl.replace(/\/+$/, "")}/vote/${row.code}`
   const subject = "[Game Jam] 你的选手票邀请码"
