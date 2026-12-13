@@ -71,7 +71,7 @@ begin
 
   for r in
     select p.id, p.name, p.team_id, t.name as team_name,
-           coalesce(u.email, p.email) as email
+           coalesce(u.email, p.email)::text as email
     from public.profiles p
     join public.teams t on t.id = p.team_id
     left join auth.users u on u.id = p.id
@@ -95,7 +95,7 @@ begin
   end loop;
 
   return query
-    select c.user_id, p.name, coalesce(u.email, p.email), c.team_id, t.name,
+    select c.user_id, p.name, coalesce(u.email, p.email)::text, c.team_id, t.name,
            c.code, c.votes, c.used_at, c.last_vote_at, c.created_at
     from game_jam_showcase.vote_codes c
     join public.profiles p on p.id = c.user_id
@@ -241,7 +241,7 @@ begin
     raise exception 'Only the event administrator can read vote codes' using errcode = '42501';
   end if;
   return query
-    select c.user_id, p.name, coalesce(u.email, p.email), c.team_id, t.name,
+    select c.user_id, p.name, coalesce(u.email, p.email)::text, c.team_id, t.name,
            c.code, c.votes, c.used_at, c.last_vote_at, c.created_at
     from game_jam_showcase.vote_codes c
     join public.profiles p on p.id = c.user_id
