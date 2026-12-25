@@ -1,133 +1,59 @@
-# Hackathon Kit
+<div align="center">
 
-A production-ready, full-featured hackathon website template built with Vue 3, TypeScript, Tailwind CSS, and Supabase. Fork it, configure it, deploy it — have a working hackathon site in minutes.
+# 2026 Game Jam · 暨南大学计算机极客协会
 
-## Features
+面向校内 Game Jam 的一站式活动官网：涵盖赛程公告、规则确认、报名组队、作品提交与公开作品展区。
 
-- Beautiful responsive landing page with countdown timer, typewriter effects, and scroll animations
-- Team registration and management (create, join, leave, invite, lock)
-- User authentication (email/password with Supabase Auth)
-- Real-time team updates via Supabase Realtime subscriptions
-- Admin dashboard with stats, charts, user management, and announcement system
-- Check-in system with QR codes
-- Project submission and review
-- Redeem code distribution (for sponsor API credits)
-- Export data as JSON, CSV, or PDF
-- i18n support (English + Chinese included, easily extensible)
-- Dark/light theme toggle
-- RSVP confirmation system
-- Team invitation system with email notifications (Supabase Edge Functions)
+![Vue 3.5](https://img.shields.io/badge/Vue-3.5-20865F?style=for-the-badge)
+![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge)
+![Vite 8](https://img.shields.io/badge/Vite-8-7053B7?style=for-the-badge)
+![Supabase](https://img.shields.io/badge/Backend-Supabase-24785A?style=for-the-badge)
 
-## 本地预览作品展区
+</div>
 
-使用 Node.js 22.13+ 或 24。在仓库目录执行：
+## 作品展区预览
+
+| 《午夜接力》 | 《轨道菜园》 |
+| :---: | :---: |
+| ![午夜接力的示例游戏画面](public/showcase-demo/relay-screenshot.jpg) | ![轨道菜园的示例游戏画面](public/showcase-demo/garden-screenshot.jpg) |
+
+## 这是什么
+
+这是一套面向暨南大学计算机极客协会 2026 Game Jam 的全栈活动站点（Vue 3 + Supabase），把参赛者、队长、玩家和主办方的流程统一在一个页面内：
+
+| 角色 | 页面入口 | 核心功能 |
+| --- | --- | --- |
+| 参赛者 | `/` · `/rules` | 查看倒计时与赛程、阅读并确认参赛规则、报名建队或申请入队 |
+| 队长 | `/submit` | 维护作品介绍、封面、截图与下载地址（截止后修改需审核） |
+| 玩家 | `/projects` | 浏览公开作品卡片与详情、下载试玩并通过问卷链接/二维码投票 |
+| 管理员 | `/admin` | 管理报名队伍、审核作品与下载地址变更 |
+
+## 快速开始
+
+需要 **Node.js 22.13+ / 24** 与 **npm**。无需 Supabase 账号即可直接预览本地作品展区：
 
 ```powershell
 npm ci
 npm run dev:demo
 ```
 
-打开终端显示的地址，默认是 `http://127.0.0.1:5173`，从导航进入「作品展区」或直接访问 `/projects`。示例作品保存在本机 PGlite 数据库，不连接 Supabase。用 `npm run test:showcase` 检查投票截止、匿名接口权限和队长提交逻辑。
+访问 `http://127.0.0.1:5173/projects` 即可体验内置 PGlite 示例数据。若需联调完整登录、报名与提交功能，复制 `.env.example` 为 `.env.local` 填入开发用 Supabase 配置，应用 `supabase/migrations/` 后运行 `npm run dev`。
 
-需要测试真实登录和队长提交时，使用独立的开发 Supabase。在其中按顺序应用 `supabase/migrations/` 下的迁移，将开发项目的 URL 和 anon key 填入 `.env.local`，然后运行 `npm run dev`。队长在 `/submit` 提交作品。
+## 文档
 
-本届活动开放作品提交与公开下载，投票通过第三方问卷进行。可在数据库配置问卷入口，见 [活动配置](docs/configuration.md#第三方投票问卷)。
+| 资料 | 用途 |
+| --- | --- |
+| [活动配置](docs/configuration.md) | 环境变量、倒计时与第三方问卷配置 |
+| [部署说明](docs/deployment.md) | 静态站点部署参考 |
+| [备份说明](docs/game-jam-backup.md) | 数据备份与恢复指引 |
 
-## Quick Start
+## 致谢 · Acknowledgements
 
-1. **Fork this repository**
+感谢以下贡献者与开源项目对本站点的支持：
 
-2. **Set up Supabase**
-   - Create a new project at [supabase.com](https://supabase.com)
-   - Run the SQL migrations in `supabase/migrations/` and `docs/supabase-setup.md`
-   - Copy your project URL and anon key
+- **[@Danyang56](https://github.com/Danyang56)（DanYang）** — 贡献了报名流程的参赛规则确认弹窗与相关页面交互改造（PR #1），让参赛规则确认环节更加清晰完整。
+- **[@bh3gei](https://github.com/bh3gei)** — 提供了优秀的开源初始模板 `hackathon-kit`，作为本项目前期快速搭建的基础。
 
-3. **Configure**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your Supabase credentials
-   ```
-
-4. **Customize content**
-   - Edit `src/i18n/en.ts` and `src/i18n/zh.ts` — replace all `[PLACEHOLDER]` values
-   - Replace `[EVENT]` in `src/components/sections/HeroSection.vue`
-   - Add sponsor logos to `public/sponsors/`
-   - Add venue/event photos to `public/photos/`
-   - Update `index.html` title and meta description
-
-5. **Install and run**
-   ```bash
-   npm install
-   npm run dev
-   ```
-
-6. **Deploy**
-   ```bash
-   npm run build
-   # Deploy the dist/ directory to GitHub Pages, Vercel, Netlify, etc.
-   ```
-
-## Configuration Guide
-
-See `config/event.example.yaml` for a complete reference of all configurable values.
-
-### Key files to edit:
-
-| File | What to change |
-|------|---------------|
-| `.env` | Supabase URL and anon key, site URL |
-| `src/i18n/en.ts` | All English text content |
-| `src/i18n/zh.ts` | All Chinese text content |
-| `src/components/sections/HeroSection.vue` | Event name, countdown dates, sponsor logos |
-| `src/components/sections/SponsorsSection.vue` | Sponsor logos and links |
-| `src/components/sections/TechSection.vue` | Sponsor logos |
-| `src/components/sections/PrizesSection.vue` | Award configuration |
-| `src/pages/VisionPage.vue` | Event vision/about content |
-| `src/pages/RulesPage.vue` | Official rules |
-| `src/components/layout/AppHeader.vue` | Logo |
-| `src/components/layout/AppFooter.vue` | Footer links |
-| `index.html` | Page title, meta description |
-
-## Supabase Setup
-
-See [docs/supabase-setup.md](docs/supabase-setup.md) for complete SQL to create all required tables.
-
-### Required tables:
-- `profiles` — user profiles
-- `teams` — team data
-- `submissions` — project submissions
-- `announcements` — live announcement banner
-- `redeem_codes` — sponsor API credit codes
-- `admin_config` — admin password hash and settings
-- `team_invitations` — invitation system
-
-## Deployment
-
-See [docs/deployment.md](docs/deployment.md) for step-by-step deployment guides.
-
-### GitHub Pages
-```bash
-npm run build
-# Push dist/ to gh-pages branch
-```
-
-### Vercel
-Connect your repo to Vercel. It auto-detects Vite and deploys.
-
-### Any static host
-The `dist/` directory is a static site. Deploy it anywhere that serves static files.
-
-## Tech Stack
-
-- **Vue 3** + Composition API
-- **TypeScript**
-- **Vite 8**
-- **Tailwind CSS 4**
-- **Supabase** (Auth, Database, Realtime, Edge Functions)
-- **QRCode** generation
-- **jsPDF** for PDF exports
-- **canvas-confetti** for celebrations
-
-## License
-
-MIT
+<a href="https://github.com/HHN224/Web_GameJam/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=HHN224/Web_GameJam" alt="Contributors" />
+</a>
